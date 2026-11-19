@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install up up-full down reset logs ps topics lint format test test-integration simulate inject smoke
+.PHONY: help install up up-full down reset logs ps topics lint format test test-integration contract-schema simulate inject smoke
 
 help: ## Show available targets
 	@printf "CityFlow targets:\n"
@@ -16,6 +16,7 @@ help: ## Show available targets
 	@printf "  %-18s %s\n" "format" "Format Python files"
 	@printf "  %-18s %s\n" "test" "Run unit tests"
 	@printf "  %-18s %s\n" "test-integration" "Run integration tests"
+	@printf "  %-18s %s\n" "contract-schema" "Export the ParkingEvent JSON Schema"
 	@printf "  %-18s %s\n" "simulate" "Run the seeded simulator"
 	@printf "  %-18s %s\n" "inject" "Inject a fault"
 	@printf "  %-18s %s\n" "smoke" "Run the smoke test"
@@ -55,6 +56,9 @@ test: ## Run unit tests without Docker
 
 test-integration: ## Run Docker-backed integration tests
 	uv run pytest -m integration
+
+contract-schema: ## Export the frozen ParkingEvent JSON Schema
+	uv run python -m contracts.export_schema
 
 simulate: ## Start or run the seeded simulator
 	@printf "Not implemented yet: the seeded simulator is a later J2 deliverable.\n" >&2; exit 1
