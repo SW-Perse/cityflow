@@ -22,7 +22,7 @@ make up
 make ps
 ```
 
-The complete quick start will be finalized after the J2 infrastructure and simulator phases.
+Docker Compose loads `.env.example` defaults when no `.env` is present. Copy `.env.example` to `.env` to customize local ports or dev-only credentials. The core profile starts Kafka, PostgreSQL and ClickHouse; PostgreSQL initializes the Airflow metadata role/database on an empty volume. Because init scripts run only on empty volumes, run `make reset` after schema changes.
 
 ## Common commands
 
@@ -32,6 +32,7 @@ make up-full
 make logs
 make topics
 make test
+make contract-schema
 make lint
 make down
 make reset

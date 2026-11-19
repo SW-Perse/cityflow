@@ -313,12 +313,12 @@ Each DLQ row stores: raw payload, reason code, error detail, Kafka topic/partiti
 
 | Table | Purpose |
 |---|---|
-| `parkings`, `sensors` | Referential |
+| `parkings`, `sensors` | Referential; sensors add `last_status` (`OK`, `DEGRADED`, `OFFLINE`, or NULL for never reported) and `last_status_at` |
 | `parking_live_status` | One row per parking: `computed_occupancy`, `reported_occupancy`, `reported_at`, `status`, `status_reason`, `last_event_at`, `updated_at` |
 | `processed_events` | `event_id` primary key: the dedup ledger |
 | `alerts` | Type, severity, open/close times, acknowledgement. A partial unique index prevents two open alerts of the same type for one parking |
 | `dlq_events` | Quarantine / DLQ with full diagnostics |
-| `context_signals` | Weather, events (and later traffic) with validity and freshness |
+| `context_signals` | Weather, events (and later traffic) with validity and freshness; `zone` defaults to `CITY` and `signal_key` identifies the signal within its type (empty for weather) |
 | `pipeline_runs` | Status and duration of each batch run |
 
 **ClickHouse**
@@ -326,8 +326,8 @@ Each DLQ row stores: raw payload, reason code, error detail, Kafka topic/partiti
 | Table | Purpose |
 |---|---|
 | `sensor_events` | Raw valid events; `ReplacingMergeTree`, partitioned by month, ordered by `(parking_id, event_time, event_id)` |
-| `occupancy_5min`, `occupancy_hourly`, `occupancy_daily` | Rollups written by batch, keyed by bucket so a re-run overwrites |
-| `anomaly_events` | Anomalies kept for history and the Quality view |
+| `occupancy_5min`, `occupancy_hourly`, `occupancy_daily` | Option C rollups of observed events: `entry_count`, `exit_count`, `snapshot_count`, `max_reported`, `last_reported`, `saturated_snapshot_count`, `anomaly_count`, `version`; keyed by `(parking_id, bucket_start)` so a re-run overwrites. 5-minute/hourly partitions are UTC days; daily partitions are UTC months. |
+| `anomaly_events` | `ReplacingMergeTree` history keyed by `(parking_id, event_time, anomaly_type, event_id)`; `detected_at` is processor metadata and is not in the key, while watchdog anomalies use `event_id=''` and the silence start as `event_time` |
 
 ---
 
