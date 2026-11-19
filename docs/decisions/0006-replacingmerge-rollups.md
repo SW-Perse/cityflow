@@ -18,7 +18,7 @@ Sensor history can receive redelivered events, and five-minute, hourly and daily
 
 Store raw sensor history in ReplacingMergeTree. Deduplication is keyed by `(parking_id, event_time, event_id)`, not by event_id alone. Use batch jobs to recompute and overwrite rollup buckets by `(parking_id, bucket_start)` with a versioned ReplacingMergeTree.
 
-Each 5-minute, hourly or daily row records `entry_count`, `exit_count`, `snapshot_count`, `max_reported`, `last_reported`, `saturated_snapshot_count`, `anomaly_count`, and `version`. `max_reported` and `last_reported` are NULL when there was no snapshot in the bucket, never 0. Five-minute and hourly tables are partitioned by UTC day and replaced with REPLACE PARTITION from a staging table. The replacement behaviour was verified on ClickHouse 24.8 in Brick 4. The daily table is partitioned by month; its future batch job will use a higher version and delete that day's rows before inserting replacements.
+Each 5-minute, hourly or daily row records `entry_count`, `exit_count`, `snapshot_count`, `max_reported`, `last_reported`, `saturated_snapshot_count`, `anomaly_count`, and `version`. `max_reported` and `last_reported` are NULL when there is no usable reading (no snapshot, or only null snapshots) in the bucket, never 0. Five-minute and hourly tables are partitioned by UTC day and replaced with REPLACE PARTITION from a staging table. The replacement behaviour was verified on ClickHouse 24.8 in Brick 4. The daily table is partitioned by month; its future batch job will use a higher version and delete that day's rows before inserting replacements.
 
 ## Consequences
 

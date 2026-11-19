@@ -28,6 +28,7 @@ Costs and known limits:
 - Init scripts run only on empty volumes.
 - Every teammate must reset volumes after a DDL merge.
 - No data survives a schema change.
+- `down -v` also wipes Kafka data and Airflow metadata
 
 ## Related
 
