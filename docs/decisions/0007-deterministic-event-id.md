@@ -16,6 +16,10 @@ The producer uses the sensor counter to build `<sensor_id>:<integer>`, where the
 - **Zero-padded sequence:** Rejected because forms with leading zeroes introduce multiple spellings for the same sequence and are not the canonical form.
 - **Hash of payload:** Rejected because it is not stable when payload metadata or serialization changes and it does not preserve a sensor-local sequence for operational debugging.
 
+## Trade-offs
+
+The sensor-local sequence is simple to generate and deterministic across retries, but producers must preserve sequence state and cannot normalize alternate padded forms. The string key supports exact deduplication and diagnostic correlation at the cost of no numeric sorting semantics. A UUID or payload hash would avoid sequence-state coordination only at the cost of non-deterministic retries or unstable identity.
+
 ## Consequences
 
 The processor and both storage systems can correlate exactly the same event. Producers must not accept leading zeroes or generate an alternate ID for a resend.
