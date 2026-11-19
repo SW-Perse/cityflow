@@ -1,0 +1,4 @@
+parking_id,name,address,latitude,longitude,zone,capacity,charging_points,alert_threshold_pct
+PERRACHE_01,Perrache,14 Rue de la Republique,45.7485,4.8256,PERRACHE,1000,12,95
+PART_DIEU_01,Part-Dieu,5 Rue du Docteur Bouchut,45.7607,4.8579,PART_DIEU,1500,18,95
+BELLECOUR_01,Bellecour,20 Rue de la Republique,45.7578,4.8320,PRESQU'ILE,800,10,95
