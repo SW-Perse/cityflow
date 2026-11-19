@@ -1,0 +1,99 @@
+{
+  "$defs": {
+    "EventType": {
+      "enum": [
+        "ENTRY",
+        "EXIT",
+        "SNAPSHOT",
+        "SENSOR_STATUS"
+      ],
+      "title": "EventType",
+      "type": "string"
+    },
+    "SensorStatus": {
+      "enum": [
+        "OK",
+        "DEGRADED",
+        "OFFLINE"
+      ],
+      "title": "SensorStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "event_id": {
+      "pattern": "^[A-Z0-9_]+:(0|[1-9][0-9]*)$",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_time": {
+      "format": "date-time",
+      "title": "Event Time",
+      "type": "string"
+    },
+    "parking_id": {
+      "minLength": 1,
+      "title": "Parking Id",
+      "type": "string"
+    },
+    "sensor_id": {
+      "pattern": "^[A-Z0-9_]+$",
+      "title": "Sensor Id",
+      "type": "string"
+    },
+    "event_type": {
+      "$ref": "#/$defs/EventType"
+    },
+    "vehicle_delta": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Vehicle Delta"
+    },
+    "reported_occupancy": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reported Occupancy"
+    },
+    "sensor_status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SensorStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "schema_version",
+    "event_id",
+    "event_time",
+    "parking_id",
+    "sensor_id",
+    "event_type"
+  ],
+  "title": "ParkingEvent",
+  "type": "object"
+}
