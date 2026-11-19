@@ -25,56 +25,63 @@ ORDER BY (parking_id, event_time, event_id);
 
 -- Batch rollups overwrite a whole time bucket with ReplacingMergeTree(version).
 -- There are intentionally no materialized views: insert-triggered views would
--- fire for re-inserted events and would double-count them. Airflow recomputes
--- and inserts the bucket deterministically instead.
+-- fire for every insert, including re-inserts, and could count the same event twice.
+-- Days are UTC days.
+-- The orphan bucket problem: if a recompute no longer produces a bucket (e.g. 17:45),
+-- the old row (version 1) is never overwritten and remains visible. Day partitions
+-- allow REPLACE PARTITION to remove such orphan buckets for the whole UTC day.
 CREATE TABLE IF NOT EXISTS cityflow.occupancy_5min
 (
     parking_id String,
     bucket_start DateTime64(3, 'UTC'),
-    computed_occupancy Int32,
-    reported_occupancy Nullable(Int32),
     entry_count UInt32,
     exit_count UInt32,
     snapshot_count UInt32,
-    status Enum8('OK' = 1, 'SATURE' = 2, 'INCERTAIN' = 3),
+    max_reported Nullable(Int32),
+    last_reported Nullable(Int32),
+    saturated_snapshot_count UInt32,
+    anomaly_count UInt32,
     version UInt64
 )
 ENGINE = ReplacingMergeTree(version)
-PARTITION BY toYYYYMM(bucket_start)
+PARTITION BY toYYYYMMDD(bucket_start)
 ORDER BY (parking_id, bucket_start);
 
 CREATE TABLE IF NOT EXISTS cityflow.occupancy_hourly
 (
     parking_id String,
     bucket_start DateTime64(3, 'UTC'),
-    computed_occupancy Int32,
-    reported_occupancy Nullable(Int32),
     entry_count UInt32,
     exit_count UInt32,
     snapshot_count UInt32,
-    status Enum8('OK' = 1, 'SATURE' = 2, 'INCERTAIN' = 3),
+    max_reported Nullable(Int32),
+    last_reported Nullable(Int32),
+    saturated_snapshot_count UInt32,
+    anomaly_count UInt32,
     version UInt64
 )
 ENGINE = ReplacingMergeTree(version)
-PARTITION BY toYYYYMM(bucket_start)
+PARTITION BY toYYYYMMDD(bucket_start)
 ORDER BY (parking_id, bucket_start);
 
+-- The future daily job will insert each day's row with a higher version and
+-- delete that day's existing rows first.
 CREATE TABLE IF NOT EXISTS cityflow.occupancy_daily
 (
     parking_id String,
     bucket_start DateTime64(3, 'UTC'),
-    computed_occupancy Int32,
-    reported_occupancy Nullable(Int32),
     entry_count UInt32,
     exit_count UInt32,
     snapshot_count UInt32,
-    status Enum8('OK' = 1, 'SATURE' = 2, 'INCERTAIN' = 3),
+    max_reported Nullable(Int32),
+    last_reported Nullable(Int32),
+    saturated_snapshot_count UInt32,
+    anomaly_count UInt32,
     version UInt64
 )
 ENGINE = ReplacingMergeTree(version)
 PARTITION BY toYYYYMM(bucket_start)
 ORDER BY (parking_id, bucket_start);
-
 CREATE TABLE IF NOT EXISTS cityflow.anomaly_events
 (
     event_time DateTime64(3, 'UTC'),
