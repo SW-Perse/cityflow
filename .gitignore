@@ -22,3 +22,6 @@ Thumbs.db
 # Docker volumes and local runtime data
 docker/volumes/
 volumes/
+
+# Copilot instructions
+.github/copilot-instructions.md.github/copilot-instructions.md
