@@ -14,23 +14,26 @@ spelling.
 - **Random UUID per send** — Pro: a sender can create an ID without keeping a
   counter. Con: a resend gets a new ID, so deduplication fails.
 - **Hash of the payload** — Pro: identical payloads produce the same ID. Con:
-  two identical legitimate events collide.
+  two identical legitimate events can have the same payload and collide.
+  Payload serialization can also change the hash when metadata or representation
+  changes.
 - **Fixed-width `\d{6}`** — Pro: IDs have a uniform width. Con: at roughly
-  6,000 events/day/sensor, a sensor reaches overflow after about 5–6 months,
-  and every message from that sensor is then rejected.
+  6,000 events/day/sensor, 999,999 divided by about 6,000 is about 166.7 days,
+  so overflow occurs after roughly 5.5 months and every later message from that
+  sensor is rejected.
 - **Normalise by stripping zeroes** — Pro: multiple numeric spellings can be
   reduced to one. Con: the stored ID differs from the sensor's ID, so searches
   and DLQ-to-history joins fail; every comparison must normalise.
 - **Canonical form** — Pro: the sensor ID is preserved and deduplication has
-  one stable string to compare. Con: producers must use the stricter spelling,
+  one stable string to compare. Con: producers must use the stricter spelling
   and text sort is not numeric order.
 
 ## Decision
 
 Use `event_id = <sensor_id>:<sequence>`, where the sequence comes from the
-sensor's own counter and matches
-`^[A-Z0-9_]+:(0|[1-9][0-9]*)$`. The canonical form has no leading zeroes,
-except for sequence `0`.
+sensor's own counter and matches `^[A-Z0-9_]+:(0|[1-9][0-9]*)$`. The canonical
+form has no leading zeroes, except for sequence `0`. Producers must not generate
+padded forms.
 
 ## Consequences
 
@@ -53,4 +56,3 @@ Costs and known limits:
 - `contracts/events.py`
 - `contracts/parsing.py`
 - `contracts/CONTRACT.md`
-
