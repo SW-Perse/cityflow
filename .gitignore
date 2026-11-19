@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.venv*/
+.env
+.env.*
+!.env.example
+*.log
+.coverage
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Docker volumes and local runtime data
+docker/volumes/
+volumes/
