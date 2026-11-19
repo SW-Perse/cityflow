@@ -21,3 +21,4 @@
 - [ ] Contract impact is identified: none / additive / breaking.
 - [ ] DDL impact is identified: none / re-runnable / migration needed.
 - [ ] The reviewer is not the author.
+- [ ] Decision recorded in `docs/decisions/` (or "no new decision")
