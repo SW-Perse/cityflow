@@ -7,6 +7,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 
+EVENT_ID_PATTERN = r"^[A-Z0-9_]+:(0|[1-9][0-9]*)$"
+
+
 class EventType(StrEnum):
     ENTRY = "ENTRY"
     EXIT = "EXIT"
@@ -24,7 +27,7 @@ class ParkingEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schema_version: Literal[1]
-    event_id: str = Field(pattern=r"^[A-Z0-9_]+:(0|[1-9][0-9]*)$")
+    event_id: str = Field(pattern=EVENT_ID_PATTERN)
     event_time: datetime
     parking_id: str = Field(min_length=1)
     sensor_id: str = Field(pattern=r"^[A-Z0-9_]+$")

@@ -74,7 +74,7 @@ def test_deterministic_event_id() -> None:
     assert build_event_id("GATE_A_02", 123) == build_event_id("GATE_A_02", 123)
 
 
-@pytest.mark.parametrize("sequence", ["000123", "0123", "000", "١٢٣"])
+@pytest.mark.parametrize("sequence", ["000123", "0123", "000", "-1", "", "١٢٣"])
 def test_non_canonical_event_id_is_rejected(sequence: str) -> None:
     with pytest.raises(ContractViolation) as caught:
         parse_event(raw(event_payload("ENTRY", event_id=f"GATE_A_02:{sequence}")))
