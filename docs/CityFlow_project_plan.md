@@ -204,7 +204,7 @@ Example (from the brief, extended):
 ```json
 {
   "schema_version": 1,
-  "event_id": "GATE_A_02:000123",
+  "event_id": "GATE_A_02:123",
   "event_time": "2026-11-19T17:42:10Z",
   "parking_id": "PERRACHE_01",
   "sensor_id": "GATE_A_02",
@@ -217,7 +217,7 @@ Example (from the brief, extended):
 | Field | Type | Required | Rule |
 |---|---|---|---|
 | `schema_version` | int | yes | Must be a known version (1) |
-| `event_id` | string | yes | **Deterministic**: `<sensor_id>:<sensor sequence number>`. A resend after reconnection keeps the same id, otherwise dedup is impossible |
+| `event_id` | string | yes | **Deterministic**: `<sensor_id>:<sensor sequence number>`, matching `^[A-Z0-9_]+:(0|[1-9][0-9]*)$` with no leading zeroes except `0`. A resend after reconnection keeps the same id, otherwise dedup is impossible |
 | `event_time` | ISO-8601 UTC | yes | Sensor clock. Must be timezone-aware, not far in the future |
 | `parking_id` | string | yes | Must exist in the referential |
 | `sensor_id` | string | yes | Must exist and belong to `parking_id` |
