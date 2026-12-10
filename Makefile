@@ -1,6 +1,10 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install up up-full down reset logs ps topics lint format test test-integration contract-schema simulate inject smoke
+COMPOSE_ENV_FILE ?= $(if $(wildcard .env),.env,.env.example)
+SIMULATOR_ARGS ?= --rate 5 --speedup 1 --seed 42 --duration 300
+ARGS ?=
+
+.PHONY: help install up up-full down reset logs ps topics lint format test test-integration contract-schema contract-schema-check simulate inject smoke
 
 help: ## Show available targets
 	@printf "CityFlow targets:\n"
@@ -17,6 +21,7 @@ help: ## Show available targets
 	@printf "  %-18s %s\n" "test" "Run unit tests"
 	@printf "  %-18s %s\n" "test-integration" "Run integration tests"
 	@printf "  %-18s %s\n" "contract-schema" "Export the ParkingEvent JSON Schema"
+	@printf "  %-18s %s\n" "contract-schema-check" "Check the committed ParkingEvent JSON Schema"
 	@printf "  %-18s %s\n" "simulate" "Run the seeded simulator"
 	@printf "  %-18s %s\n" "inject" "Inject a fault"
 	@printf "  %-18s %s\n" "smoke" "Run the smoke test"
@@ -25,25 +30,27 @@ install: ## Install Python 3.12 dependencies with uv
 	uv sync
 
 up: ## Start the core profile (Kafka, PostgreSQL, ClickHouse)
-	docker compose --profile core up -d --wait
+	docker compose --env-file $(COMPOSE_ENV_FILE) --profile core up -d --wait
 
 up-full: ## Start the full profile
-	docker compose --profile full up -d --wait
+	docker compose --env-file $(COMPOSE_ENV_FILE) --profile full up -d --wait kafka postgres clickhouse
+	docker compose --env-file $(COMPOSE_ENV_FILE) --profile full run --rm kafka-init
+	docker compose --env-file $(COMPOSE_ENV_FILE) --profile full up -d --wait airflow-webserver airflow-scheduler
 
 down: ## Stop all profiles
-	docker compose --profile core --profile full down
+	docker compose --env-file $(COMPOSE_ENV_FILE) --profile core --profile full down
 
 reset: ## Stop containers and remove Docker volumes after confirmation
-	@printf "This removes CityFlow Docker volumes. Continue? [y/N] " && read answer && case "$$answer" in y|Y|yes|YES) docker compose --profile core --profile full down -v ;; *) echo "Reset cancelled." ;; esac
+	@printf "This removes CityFlow Docker volumes. Continue? [y/N] " && read answer && case "$$answer" in y|Y|yes|YES) docker compose --env-file $(COMPOSE_ENV_FILE) --profile core --profile full down -v ;; *) echo "Reset cancelled." ;; esac
 
 logs: ## Follow service logs
-	docker compose --profile core --profile full logs -f
+	docker compose --env-file $(COMPOSE_ENV_FILE) --profile core --profile full logs -f
 
 ps: ## Show service status
-	docker compose --profile core --profile full ps
+	docker compose --env-file $(COMPOSE_ENV_FILE) --profile core --profile full ps
 
 topics: ## List Kafka topics
-	docker compose --profile core exec kafka kafka-topics --bootstrap-server localhost:9092 --list
+	docker compose --env-file $(COMPOSE_ENV_FILE) --profile core exec kafka kafka-topics --bootstrap-server localhost:9092 --list
 
 lint: ## Run Ruff lint
 	uv run ruff check .
@@ -51,8 +58,10 @@ lint: ## Run Ruff lint
 format: ## Format Python and show formatting differences
 	uv run ruff format .
 
-test: ## Run unit tests without Docker
-	uv run pytest -m "not integration"
+test: ## Run the same lint, format, and coverage checks as CI
+	uv run ruff check .
+	uv run ruff format --check .
+	uv run pytest -m "not integration" --cov=. --cov-report=term-missing:skip-covered
 
 test-integration: ## Run Docker-backed integration tests
 	uv run pytest -m integration
@@ -60,11 +69,15 @@ test-integration: ## Run Docker-backed integration tests
 contract-schema: ## Export the frozen ParkingEvent JSON Schema
 	uv run python -m contracts.export_schema
 
+contract-schema-check: ## Check that the committed JSON Schema matches the contract model
+	uv run python -m contracts.export_schema --check
+
 simulate: ## Start or run the seeded simulator
-	@printf "Not implemented yet: the seeded simulator is a later J2 deliverable.\n" >&2; exit 1
+	uv run python -m simulator run $(SIMULATOR_ARGS)
 
 inject: ## Inject a seeded fault
-	@printf "Not implemented yet: scripts/inject_fault.py is a later J2 deliverable.\n" >&2; exit 1
+	uv run python scripts/inject_fault.py $(ARGS)
 
 smoke: ## Run the end-to-end smoke test
-	@printf "Not implemented yet: scripts/smoke_test.py is a later J2 deliverable.\n" >&2; exit 1
+	uv run python scripts/smoke_test.py
+

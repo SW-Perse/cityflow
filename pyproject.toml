@@ -11,6 +11,8 @@ dependencies = [
   "psycopg[binary]",
   "clickhouse-connect",
   "typer",
+  "python-dotenv",
+  "PyYAML>=6.0.2",
 ]
 
 [dependency-groups]
@@ -37,3 +39,4 @@ pythonpath = ["."]
 markers = [
   "integration: requires Docker Compose infrastructure",
 ]
+

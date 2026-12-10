@@ -19,9 +19,9 @@ mean the same thing in code and outside the Python process.
 ## Decision
 
 The Pydantic model is the source of truth. `contracts/export_schema.py`
-generates the committed `contracts/parking_event.schema.json`. CI will fail 
-when the CI schema-drift job is added (plan §10), if regenerating the schema 
-changes the committed file.
+generates the committed `contracts/parking_event.schema.json`. A CI 
+schema-drift job is planned but not yet in plan §10. When added, it fails 
+if regenerating the schema changes the committed file
 
 ## Consequences
 

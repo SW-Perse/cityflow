@@ -1,5 +1,4 @@
-# Airflow DAGs
+﻿# CityFlow example DAG
 
-Reserved for J5-J6 scheduled jobs. Future DAGs will load context, refresh reference data, and recompute idempotent daily rollups.
-
-DAGs are intentionally not implemented in J2.
+This directory is mounted read-only into Airflow. `cityflow_smoke_example` is a
+trivial DAG that verifies the full profile can parse and schedule a DAG.

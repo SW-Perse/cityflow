@@ -34,6 +34,8 @@ Use `event_id = <sensor_id>:<sequence>`, where the sequence comes from the
 sensor's own counter and matches `^[A-Z0-9_]+:(0|[1-9][0-9]*)$`. The canonical
 form has no leading zeroes, except for sequence `0`. Producers must not generate
 padded forms.
+A rebooted sensor reusing old IDs is silently IGNORED as DUPLICATE_EVENT. Mitigations 
+are the snapshot drift check and monitoring events_duplicate_total per sensor.
 
 ## Consequences
 
@@ -49,6 +51,7 @@ Costs and known limits:
 - If a sensor restarts its counter, its new IDs collide with old IDs. The
   simulator never resets its counter.
 - This narrows plan §5.1, which previously said `\d+`.
+- Not decided yet: epoch in the id (needs contract v2)
 
 ## Related
 

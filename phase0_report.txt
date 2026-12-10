@@ -1,0 +1,133 @@
+]633;E;{   echo "--- files"\x3b   git ls-files --cached --others --exclude-standard\x3b   echo "--- status"\x3b  git status --short\x3b   echo "--- history"\x3b git log --oneline -10\x3b   echo "--- sync"\x3b    uv sync\x3b                       echo "exit=$?"\x3b   echo "--- lint"\x3b    uv run ruff check .\x3b           echo "exit=$?"\x3b   echo "--- format"\x3b  uv run ruff format --check .\x3b  echo "exit=$?"\x3b   echo "--- help"\x3b    make help\x3b                     echo "exit=$?"\x3b   echo "--- ignored"\x3b git check-ignore .env .env.example\x3b } > phase0_report.txt 2>&1;139e634a-d41d-4662-9bd4-302d66059324]633;C--- files
+.github/workflows/ci.yml
+airflow/dags/cityflow_example.py
+cityflow.zip
+docs/architecture.md
+docs/data-quality-rules.md
+docs/decisions/0008-seeded-simulator.md
+docs/risks.md
+docs/runbook.md
+phase0_report.txt
+scripts/inject_fault.py
+scripts/smoke_test.py
+simulator/__init__.py
+simulator/__main__.py
+simulator/cli.py
+simulator/config.yaml
+simulator/faults.py
+simulator/generator.py
+simulator/producer.py
+tests/integration/test_stack_smoke.py
+tests/unit/test_simulator.py
+.editorconfig
+.env.example
+.gitattributes
+.github/pull_request_template.md
+.gitignore
+.python-version
+Makefile
+README.md
+airflow/dags/README.md
+api/README.md
+contracts/.gitkeep
+contracts/CONTRACT.md
+contracts/__init__.py
+contracts/dlq.py
+contracts/events.py
+contracts/export_schema.py
+contracts/parking_event.schema.json
+contracts/parsing.py
+dashboard/README.md
+data/reference/.gitkeep
+data/reference/parkings.csv
+data/reference/sensors.csv
+docker-compose.yml
+docs/CityFlow_project_plan.md
+docs/cityflow_brief.md
+docs/decisions/0001-event-id.md
+docs/decisions/0002-strict-contract.md
+docs/decisions/0003-contract-vs-state-layers.md
+docs/decisions/0004-schema-single-source-of-truth.md
+docs/decisions/0005-single-processor-postgresql-first.md
+docs/decisions/0006-replacingmerge-rollups.md
+docs/decisions/0007-init-scripts-not-migrations.md
+infra/clickhouse/.gitkeep
+infra/clickhouse/init/01_cityflow_tables.sql
+infra/kafka/.gitkeep
+infra/postgres/.gitkeep
+infra/postgres/init/00_create_airflow_db.sh
+infra/postgres/init/01_schema.sql
+infra/postgres/init/02_seed_reference.sql
+processor/README.md
+pyproject.toml
+scripts/.gitkeep
+simulator/.gitkeep
+tests/integration/.gitkeep
+tests/scenarios/.gitkeep
+tests/unit/.gitkeep
+tests/unit/test_contract.py
+tests/unit/test_contract_schema.py
+tests/unit/test_skeleton.py
+uv.lock
+--- status
+ M .env.example
+ M Makefile
+ M README.md
+ M airflow/dags/README.md
+ M contracts/events.py
+ M contracts/export_schema.py
+ M docker-compose.yml
+ M docs/CityFlow_project_plan.md
+ M docs/decisions/0001-event-id.md
+ M docs/decisions/0004-schema-single-source-of-truth.md
+ M docs/decisions/0005-single-processor-postgresql-first.md
+ M docs/decisions/0006-replacingmerge-rollups.md
+ M pyproject.toml
+ M tests/unit/test_contract_schema.py
+ M uv.lock
+?? .github/workflows/
+?? airflow/dags/cityflow_example.py
+?? cityflow.zip
+?? docs/architecture.md
+?? docs/data-quality-rules.md
+?? docs/decisions/0008-seeded-simulator.md
+?? docs/risks.md
+?? docs/runbook.md
+?? phase0_report.txt
+?? scripts/inject_fault.py
+?? scripts/smoke_test.py
+?? simulator/__init__.py
+?? simulator/__main__.py
+?? simulator/cli.py
+?? simulator/config.yaml
+?? simulator/faults.py
+?? simulator/generator.py
+?? simulator/producer.py
+?? tests/integration/test_stack_smoke.py
+?? tests/unit/test_simulator.py
+--- history
+a73f5c9 docs(adr): finalize schema source and infrastructure decisions
+d74b7d6 fix(build): update Makefile targets
+7444594 docs: update README and phase 2 data model plan
+799bd45 docs(adr): deduplicate and align phase 2 decisions
+8d7a279 feat(infra): add reference CSVs and seed script
+fb46216 docs(adr): complete phase 2 architecture decisions
+407e9c3 fix(infra): parameterize secrets ports and airflow bootstrap
+c316f32 fix(clickhouse): add observed aggregate rollup schema
+66dbbdf fix(clickhouse): rewrite anomaly events table
+4c209aa fix(postgres): patch phase 2 operational schema
+--- sync
+Resolved 34 packages in 26ms
+Checked 33 packages in 7ms
+exit=0
+--- lint
+All checks passed!
+exit=0
+--- format
+40 files already formatted
+exit=0
+--- help
+bash: make: command not found
+exit=127
+--- ignored
+.env

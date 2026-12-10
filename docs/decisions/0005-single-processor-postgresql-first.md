@@ -28,7 +28,7 @@ Benefits:
 Costs and known limits:
 
 - PostgreSQL and ClickHouse are separate stores, so there is no distributed transaction. Consistency comes from ordered processing and idempotent re-insertion.
-- One manual offset commit per message limits throughput, which is acceptable at this project's verified development volume.
+- One manual offset commit per message limits throughput, which is acceptable at this project's expected simulated volume (not measured).
 - The processed_events ledger is purged after N days, so replay older than that is protected only by ClickHouse's eventual deduplication.
 - On a redelivered event, the processor still retries the ClickHouse insert. sensor_events and anomaly_events therefore use ReplacingMergeTree; anomaly_events excludes detected_at from its key because detected_at is processor-clock metadata.
 - A guarded UPDATE that returns no row is routed to the DLQ as IMPOSSIBLE_COUNT, with the database CHECK constraint as the last defence.

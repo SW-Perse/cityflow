@@ -18,7 +18,7 @@ Sensor history can receive redelivered events, and five-minute, hourly and daily
 
 Store raw sensor history in ReplacingMergeTree. Deduplication is keyed by `(parking_id, event_time, event_id)`, not by event_id alone. Use batch jobs to recompute and overwrite rollup buckets by `(parking_id, bucket_start)` with a versioned ReplacingMergeTree.
 
-Each 5-minute, hourly or daily row records `entry_count`, `exit_count`, `snapshot_count`, `max_reported`, `last_reported`, `saturated_snapshot_count`, `anomaly_count`, and `version`. `max_reported` and `last_reported` are NULL when there is no usable reading (no snapshot, or only null snapshots) in the bucket, never 0. Five-minute and hourly tables are partitioned by UTC day and replaced with REPLACE PARTITION from a staging table. The replacement behaviour was verified on ClickHouse 24.8 in Brick 4. The daily table is partitioned by month; its future batch job will use a higher version and delete that day's rows before inserting replacements.
+Each 5-minute, hourly or daily row records `entry_count`, `exit_count`, `snapshot_count`, `max_reported`, `last_reported`, `saturated_snapshot_count`, `anomaly_count`, and `version`. `max_reported` and `last_reported` are NULL when there is no usable reading (no snapshot, or only null snapshots) in the bucket, never 0. Five-minute and hourly tables are partitioned by UTC day and replaced with REPLACE PARTITION from a staging table. The replacement behaviour was verified manually on 2026-11-19 on ClickHouse 24.8. The daily table is partitioned by month; its future batch job will use a higher version and delete that day's rows before inserting replacements.
 
 ## Consequences
 
@@ -40,6 +40,7 @@ Costs and known limits:
 - The orphan-bucket problem occurs when a recompute no longer produces a bucket: for example, a 17:45 bucket can disappear after a recompute while its old version 1 row remains visible. REPLACE PARTITION replaces the full UTC-day partition with the staging recompute and removes absent buckets.
 - Not decided yet: how often rollups run (nightly or every few minutes).
 - Not decided yet: the snapshot interval used to interpret saturated time.
+- Not decided yet : whether occupancy_daily uses UTC days or Europe/Paris days
 - Not verified yet: behaviour of REPLACE PARTITION when the staging table has no rows for that day.
 
 ## Related

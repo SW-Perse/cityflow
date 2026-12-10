@@ -1,0 +1,35 @@
+# Simulation time advances in fixed steps; the producer maps each step to wall time.
+simulation:
+  tick_seconds: 10 # Simulated seconds per generator step.
+  snapshot_interval_seconds: 300 # Emit consistent occupancy snapshots every five minutes.
+  status_probability_per_hour: 0.1 # Expected SENSOR_STATUS events per sensor-hour.
+  initial_occupancy_pct: 0.18 # Starting occupancy as a fraction of each parking's capacity.
+  arrivals_per_minute: 1.2 # Baseline Poisson-like ENTRY rate per parking.
+  departures_per_minute: 0.8 # Baseline Poisson-like EXIT rate per parking.
+  occupancy_adjustment_minutes: 25 # Time scale for approaching the daily target occupancy.
+  degraded_status_probability: 0.03 # Chance an occasional status event reports DEGRADED.
+
+# The target occupancy is a baseline plus two Gaussian daily peaks.
+# Rates are per parking; capacities and active sensors come from data/reference/.
+parkings:
+  PERRACHE_01:
+    baseline_pct: 0.2 # Overnight/quiet occupancy fraction.
+    morning_peak_pct: 0.78 # Target fraction at the morning peak.
+    evening_peak_pct: 0.62 # Target fraction at the evening peak.
+    morning_peak_hour: 8.0 # Peak center in UTC decimal hours.
+    evening_peak_hour: 18.0 # Peak center in UTC decimal hours.
+    peak_width_hours: 2.0 # Gaussian spread around each peak.
+  PART_DIEU_01:
+    baseline_pct: 0.25 # Overnight/quiet occupancy fraction.
+    morning_peak_pct: 0.84 # Target fraction at the morning peak.
+    evening_peak_pct: 0.7 # Target fraction at the evening peak.
+    morning_peak_hour: 8.5 # Peak center in UTC decimal hours.
+    evening_peak_hour: 18.5 # Peak center in UTC decimal hours.
+    peak_width_hours: 2.2 # Gaussian spread around each peak.
+  BELLECOUR_01:
+    baseline_pct: 0.18 # Overnight/quiet occupancy fraction.
+    morning_peak_pct: 0.72 # Target fraction at the morning peak.
+    evening_peak_pct: 0.82 # Target fraction at the evening peak.
+    morning_peak_hour: 9.0 # Peak center in UTC decimal hours.
+    evening_peak_hour: 19.0 # Peak center in UTC decimal hours.
+    peak_width_hours: 2.0 # Gaussian spread around each peak.

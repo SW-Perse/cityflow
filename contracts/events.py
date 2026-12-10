@@ -6,7 +6,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
-
 EVENT_ID_PATTERN = r"^[A-Z0-9_]+:(0|[1-9][0-9]*)$"
 
 
