@@ -38,8 +38,7 @@ CREATE TABLE IF NOT EXISTS parking_live_status (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CHECK (reported_occupancy IS NULL OR reported_occupancy >= 0)
 );
-COMMENT ON TABLE parking_live_status IS 'Authoritative live occupancy and confidence status for each parking.';
-COMMENT ON TABLE parking_live_status IS 'One row per parking: primary-key lookups make status and updated_at indexes redundant and unlikely to improve queries.';
+COMMENT ON TABLE parking_live_status IS 'Authoritative live occupancy and confidence status, one row per parking (primary-key lookups; no extra indexes needed).';
 
 CREATE TABLE IF NOT EXISTS processed_events (
     event_id VARCHAR(128) PRIMARY KEY,

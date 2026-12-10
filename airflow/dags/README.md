@@ -1,4 +1,4 @@
-﻿# CityFlow example DAG
+# Airflow DAGs
 
-This directory is mounted read-only into Airflow. `cityflow_smoke_example` is a
-trivial DAG that verifies the full profile can parse and schedule a DAG.
+This directory is mounted read-only into Airflow (full profile). It is empty until the
+context-fetch (weather, events) and daily-consolidation DAGs are written.

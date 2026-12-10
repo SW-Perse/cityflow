@@ -1,6 +1,6 @@
 # CityFlow architecture
 
-This document describes the target flow in [the project plan](CityFlow_project_plan.md#4-architecture) and identifies what is implemented at the J2 hand-over. The diagram shows planned J3-J6 services as well as the J2 infrastructure; dashed connections are not yet implemented.
+This document describes the target flow in [the project plan](CityFlow_project_plan.md#4-architecture) and identifies what is implemented. The diagram shows planned J4-J6 services as well as the J2 infrastructure; dashed connections are not yet implemented.
 
 ## End-to-end flow
 
@@ -10,13 +10,13 @@ flowchart LR
     Injector["scripts/inject_fault.py (J2)"]
     Control["simulator-control"]
     Kafka["Kafka (KRaft)<br/>parking-events"]
-    Processor["Single Python processor<br/>(planned J3-J4)"]
+    Processor["Single Python processor<br/>(planned J4)"]
     DLQ["parking-events.dlq"]
     Postgres["PostgreSQL<br/>reference, live state,<br/>dedup, alerts, DLQ, context"]
     ClickHouse["ClickHouse<br/>event history and rollups"]
-    Airflow["Airflow<br/>(planned J5-J6)"]
-    API["FastAPI REST + SSE<br/>(planned J4)"]
-    Dashboard["Dashboard<br/>(planned J4-J5)"]
+    Airflow["Airflow<br/>(planned J6)"]
+    API["FastAPI REST<br/>(planned J5)"]
+    Dashboard["Dashboard, polls every 2 s<br/>(planned J4-J6)"]
 
     Simulator -->|"contract v1 events; key = parking_id"| Kafka
     Kafka -->|"simulator-control commands"| Control
@@ -24,17 +24,17 @@ flowchart LR
     Injector -->|"events, malformed payloads, or control"| Kafka
     Kafka -.->|"consume; validate and reference-check"| Processor
     Processor -->|"invalid / quarantined payload"| DLQ
-    Processor -->|"transaction: dedup + guarded state update"| Postgres
-    Processor -->|"idempotent event-history insert"| ClickHouse
-    Processor -.->|"commit offset only after stores"| Kafka
+    Processor -->|"per batch: one transaction, dedup + guarded state update"| Postgres
+    Processor -->|"per batch: one idempotent history insert"| ClickHouse
+    Processor -.->|"commit offsets once, after both stores"| Kafka
     Airflow -.->|"context + reference refresh"| Postgres
     Airflow -.->|"batch recomputed rollups"| ClickHouse
     Postgres -.-> API
     ClickHouse -.-> API
-    API -.->|"REST + server-sent events"| Dashboard
+    API -.->|"REST, polled every 2 s"| Dashboard
 ```
 
-The processor is the single validation and application point. Its planned order is: parse and validate the frozen contract; check parking/sensor references; in one PostgreSQL transaction deduplicate on `event_id` and perform guarded state updates; insert valid history into ClickHouse; commit the Kafka offset last. Bad messages go to the DLQ with their original payload and diagnostics. Airflow is for scheduled context loading, reference refresh, and batch consolidation, never the live path.
+The processor is the single validation and application point. It works on small batches (up to 500 messages or 1 s). Its planned order is: parse and validate the frozen contract; check parking/sensor references; in one PostgreSQL transaction per batch deduplicate on `event_id` and perform guarded state updates; insert the accepted events into ClickHouse in one batch insert; commit the Kafka offsets last. Bad messages go to the DLQ with their original payload and diagnostics and never abort a batch. Airflow is for scheduled context loading, reference refresh, and batch consolidation, never the live path.
 
 ## Compose services and roles
 
@@ -62,10 +62,10 @@ The `core` profile is the default development stack. `full` includes the core se
 | `data/reference/` | Seed parking and sensor reference CSVs | J2 |
 | `simulator/` | Deterministic event generation and Kafka producer | J2 |
 | `scripts/` | Stack smoke test and fault injection | J2; replay tooling is later work |
-| `processor/` | Validation, deduplication, state, DLQ, and watchdog | J3-J4 (scaffold only at J2) |
+| `processor/` | Validation, deduplication, state, DLQ, and watchdog | J4-J5 (not implemented yet) |
 | `airflow/dags/` | Context/reference jobs and daily consolidation | J5-J6 (example scaffold at J2) |
-| `api/` | REST, SSE, quality, and history access | J4 (scaffold only at J2) |
-| `dashboard/` | City, Parking, History, Context, and Quality views | J4-J5 (scaffold only at J2) |
+| `api/` | REST, quality, history and `/metrics` access | J5 (not implemented yet) |
+| `dashboard/` | City, Parking, History, Context, and Quality views | J4-J6 (not implemented yet) |
 | `tests/` | Unit, integration, and end-to-end scenario coverage | J2-J7 |
 | `docs/` | Plan, ADRs, architecture, quality rules, risks, and runbook | J2-J8 |
 

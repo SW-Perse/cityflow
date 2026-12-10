@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.0, written 2026-11-18 |
+| **Version** | 1.1, written 2026-11-18, revised 2026-12-10 (grading weights, batch processing, polling instead of SSE, Windows workflow, re-sequenced roadmap) |
 | **Team** | 6 members registered (the brief says 4; the instructor adapted it to our class). Usually 4 present per session. |
 | **Target load** | 40-45 h per student |
 | **Defense** | J9, 30 min (4 min context, 6 min architecture, 10 min live demo, 5 min imposed diagnostic, 5 min individual questions) |
@@ -22,6 +22,9 @@
 | UI technology (section 4.4) | Decides who needs which skills in J4-J5 | Decide at the start of J3 |
 | Thresholds (silence, drift, saturation) | Starting values are proposed in section 6.3; the team tunes them against simulator data | J4 |
 | Two absent members | Individual grading applies to everyone: they must be able to explain the pipeline | Give them tickets + PR reviews from J3 |
+| Docker Desktop + `uv` on every laptop | Nothing runs without them; GNU Make is optional (section 4.3, D16) | Everyone, before J4 |
+
+**Status at J3/J4 (2026-12-10).** J2 is done: frozen contract v1, DDLs, docker-compose, seeded simulator, `inject_fault.py`, CI. The J3 goal (processor happy path) slipped to J4; the roadmap in section 13 is re-sequenced accordingly. Because 6 people can also work between sessions, the plan is organised around **a working vertical slice first, breadth second** (section 3.3).
 
 ---
 
@@ -67,25 +70,28 @@ Origin: **[B]** brief, **[O]** our outline, **[+]** analysis addition.
 | | Reference data in PostgreSQL (capacity, coordinates, zone, number of charging points) | B, O |
 | | Weather + city events loaded by Airflow, with freshness and validity period | B, O |
 | | Idempotent daily consolidation (rerunnable without double counting) | B, O |
-| | API (REST + SSE push) | B, O |
+| | API (REST); the dashboard auto-refreshes every 2 s | B, O |
 | | Dashboard with 5 views: City, Parking, History, Context, Quality | B |
 | | "Similar days" comparison (simple version) | B |
 | | Alerts: durable saturation + sensor silence (at least 2 actionable) | B |
-| | Observability: events/s per parking, last-event age, lag, anomaly/duplicate/reject counts, job status, structured logs | B |
+| | Observability: events/s per parking, last-event age, lag, anomaly/duplicate/reject counts, job status, structured logs, exposed at `/metrics` and displayed in the Quality / technical view (the brief's technical dashboard) | B |
 | | Seeded simulator + fault injection (CLI and/or API route) | B, O |
 | | The 6 required tests + CI/CD with proof of execution | B |
 | | Runbook, README ("start in under 15 minutes"), architecture diagram, docker-compose | B |
 | **Should** | Healthchecks, centralised logs | O |
-| | Prometheus/Grafana technical dashboard (otherwise a metrics page in the Quality view) | B, + |
-| | Heatmap hour × weekday | + |
 | | Zone comparison view | B, + |
-| | Alert acknowledgement by operators | + |
 | | Replay of quarantined messages after a fix | + |
 | **Nice to have** | Traffic / public-transport context (our idea, not in the brief) | O |
 | | Weather- and event-aware similar-day matching | + |
 | | Map view with latitude/longitude | + |
+| | Prometheus + Grafana dashboard (the Quality view already satisfies the brief) | + |
+| | SSE push, possibly only for critical alerts (polling every 2 s is the baseline, D8) | + |
+| | Heatmap hour × weekday | + |
+| | Alert acknowledgement by operators | + |
 | | Email/Slack alert channel, Kafka UI, schema registry | + |
 | **Won't** | Real barrier control; payment/tariffs; ML model; citizen app; Kubernetes / multi-broker HA | B, O, + |
+
+**Nice-to-have items are only started after the brief-required scope works end to end (feature freeze, J7).** Nothing required by the brief is ever cut; only items that are not in the brief are optional.
 
 **On traffic data.** The brief names only two context sources: weather and city events. Traffic/public transport is our addition. Each extra source costs a fetch job (or a simulator), a table, freshness/validity metadata, a UI panel, tests and docs, and it pushes toward prediction (excluded ML). We keep the door open with one generic table, `context_signals(signal_type, zone, value, valid_from, valid_to, fetched_at, source)`: adding traffic later is one extra DAG, no redesign.
 
@@ -93,22 +99,60 @@ Origin: **[B]** brief, **[O]** our outline, **[+]** analysis addition.
 
 | Brief requirement | How CityFlow satisfies it | Session |
 |---|---|---|
-| Continuous ingestion of occupancy/entry/exit events | Kafka topic `parking-events` + simulator | J3 |
-| Scheduled weather / events / referential load | Airflow DAGs → `context_signals`, referential refresh | J5 |
-| Current and historical occupancy with coherence control | Processor state + ClickHouse history + drift detection | J3-J5 |
-| Saturation, silent sensor, impossible counter detection | State machine + watchdog + rules (section 6) | J4 |
-| API / service layer | FastAPI REST + SSE | J4 |
-| Dashboard: city + parking + history + anomalies | 5 views (section 8) | J4-J6 |
+| Continuous ingestion of occupancy/entry/exit events | Kafka topic `parking-events` + simulator | J4 |
+| Scheduled weather / events / referential load | Airflow DAGs → `context_signals`, referential refresh | J6 |
+| Current and historical occupancy with coherence control | Processor state + ClickHouse history + drift detection | J4-J6 |
+| Saturation, silent sensor, impossible counter detection | State machine + watchdog + rules (section 6) | J5 |
+| API / service layer | FastAPI REST (+ `/metrics`) | J5 |
+| Dashboard: city + parking + history + anomalies | 5 views (section 8) | J5-J6 |
 | Daily batch consolidation and reconciliation | Airflow DAG, partition-overwrite design | J6 |
 | Technical observability and freshness | Metrics + structured logs + Quality view | J6 |
-| Never negative / over-capacity occupancy without explicit alert | Transactional bound check + critical alert | J3 |
-| History explains the current value | Raw events kept in ClickHouse; state changes logged | J3 |
-| Temporary flow loss is detected and visible | Watchdog + freshness badge | J4 |
+| Never negative / over-capacity occupancy without explicit alert | Transactional bound check + critical alert | J4 |
+| History explains the current value | Raw events kept in ClickHouse; state changes logged | J4 |
+| Temporary flow loss is detected and visible | Watchdog + freshness badge | J5 |
 | Consolidations rerunnable without double counting | Overwrite-by-day design + test | J6 |
-| Reproducible on a dev environment | docker-compose + Makefile + seeded simulator | J2 |
-| 30-second comprehension of the global state | City view design (section 8) | J4 |
-| "No data", "late data", "error" handled explicitly | Distinct UI states for each | J5 |
+| Reproducible on a dev environment | docker-compose + Makefile / PowerShell equivalents + seeded simulator | J2 |
+| 30-second comprehension of the global state | City view design (section 8) | J5 |
+| "No data", "late data", "error" handled explicitly | Distinct UI states for each | J6 |
 | Deliverables: product, Git repo, architecture, simulator, quality & observability, analytics, runbook | Repo layout (section 12.3) | J2-J8 |
+
+### 3.3 Grading weights and effort allocation
+
+The brief (§11) grades out of 100. **Effort goes where the points are, and a working vertical slice always beats breadth.** Pipeline, quality and architecture are 45 points; the interface is 10. The jury's success criterion (inject an impossible counter, cut a sensor) is a pipeline test, not a UI test.
+
+| Rubric criterion | Points | CityFlow features that earn them | Tier |
+|---|---|---|---|
+| Architecture & justification | 15 | ADRs, decision table (section 4.3), diagram, honest limits | 1 |
+| Pipeline / orchestration | 15 | Processor batch loop, watchdog, Airflow DAGs, idempotent consolidation, replay | 1 |
+| Quality / idempotence / errors | 15 | Dedup, bounds, DLQ, `INCERTAIN`, reconciliation rule, replay stability | 1 |
+| Storage & model | 10 | PostgreSQL vs ClickHouse split, keys, partitioning, justification | 2 |
+| Observability & exploitation | 10 | Metrics, structured logs, Quality view, 2+ alerts, runbook | 2 |
+| Tests & CI/CD | 10 | The 6 required tests, CI proof | 2 |
+| Defense & collective mastery | 10 | Live demo, fault injection, everyone can explain everything | 2 |
+| API & product interface | 10 | API, City / Parking / History / Context / Quality views | 3 |
+| Documentation | 5 | README, architecture, runbook, decisions | 3 |
+
+Per-feature weight (5 = the demo fails without it, 1 = polish):
+
+| Weight | Feature |
+|---|---|
+| **5** | Processor: validate, dedup, bounds check, DLQ; a bad event never stops the pipeline |
+| **5** | `INCERTAIN` state: unknown is never displayed as 0 |
+| **5** | Idempotent daily consolidation and its replay test |
+| **4** | Silence watchdog and durable-saturation alert |
+| **4** | Simulator + `inject_fault.py` with 3+ degraded scenarios (the jury will use them) |
+| **4** | PostgreSQL / ClickHouse model and the batch write path |
+| **4** | The 6 required tests and visible CI runs |
+| **4** | Metrics, structured logs and the Quality view |
+| **3** | Runbook (written as each feature lands, not at the end) |
+| **3** | Airflow context DAGs (weather, events) with validity and freshness |
+| **3** | API and the City + Parking views |
+| **3** | History view (peak hours, saturated periods) |
+| **2** | Context view, similar days, zone comparison |
+| **2** | README and documentation polish |
+| **1** | Nice-to-haves (Grafana, SSE, heatmap, map, acknowledgement) |
+
+**Allocation rule:** roughly 55 % of the effort on weight 4-5 items, at most 20 % on the UI. Weight 1 items start only after the feature freeze.
 
 ---
 
@@ -124,11 +168,11 @@ Origin: **[B]** brief, **[O]** our outline, **[+]** analysis addition.
         │ Kafka  │───▶│ PROCESSOR (one consumer group, Python)       │
         │ topic  │    │ 1 parse + contract check ─fail─▶ DLQ         │
         │ parking│    │ 2 reference check        ─fail─▶ DLQ         │
-        │ -events│    │ 3 PostgreSQL transaction:                    │
+        │ -events│    │ 3 PostgreSQL transaction (per batch):        │
         └────────┘    │      dedup (processed_events)                │
                       │      bounds check + state update             │
-                      │ 4 ClickHouse insert (idempotent)             │
-                      │ 5 commit Kafka offset                        │
+                      │ 4 ClickHouse batch insert (idempotent)       │
+                      │ 5 commit Kafka offsets (whole batch)         │
                       │ + watchdog thread (silence, saturation)      │
                       └───────┬───────────────────────┬──────────────┘
                               ▼                       ▼
@@ -141,8 +185,8 @@ Origin: **[B]** brief, **[O]** our outline, **[+]** analysis addition.
                       └──────┬───────┘               │
                              ▼                       ▼
                       ┌─────────────────────────────────────┐
-  Airflow ───────────▶│ FastAPI: REST + SSE (+ /metrics)    │──▶ Dashboard
-  (weather, events,   └─────────────────────────────────────┘
+  Airflow ───────────▶│ FastAPI: REST (+ /metrics)          │──▶ Dashboard
+  (weather, events,   └─────────────────────────────────────┘    (polls every 2 s)
    consolidation)
 ```
 
@@ -165,26 +209,27 @@ Origin: **[B]** brief, **[O]** our outline, **[+]** analysis addition.
 | D1 | **One processor** validates before writing anywhere (replaces our outline's two separate writers) | Two consumers (one → ClickHouse, one → PostgreSQL); ClickHouse Kafka engine reading the raw topic | Two writers can drift apart and the Kafka engine would store invalid events. One writer = one place for the rules and one commit point |
 | D2 | **Message key = `parking_id`** | Random/round-robin partitioning | All events of a parking go to the same partition, so they are processed in order by one worker. Occupancy is order-sensitive |
 | D3 | **Dedup + state update in one PostgreSQL transaction** (`INSERT INTO processed_events ... ON CONFLICT DO NOTHING`, then guarded `UPDATE`) | `places = places ± 1` without dedup (not idempotent); dedup only in ClickHouse (eventual) | Kafka may deliver a message twice (at-least-once). The transaction makes "apply once" exact |
-| D4 | **PostgreSQL first, ClickHouse second, Kafka commit last** | ClickHouse first (original proposal) | If ClickHouse were first, duplicates and out-of-bound events would reach the history before being rejected. On a duplicate we still (re)try the ClickHouse insert, so a crash between the two stores heals on redelivery |
+| D4 | **Per batch: PostgreSQL first, ClickHouse second, Kafka offsets committed last** | ClickHouse first (original proposal); one ClickHouse insert per event | If ClickHouse were first, duplicates and out-of-bound events would reach the history before being rejected. The processor reads a small batch (e.g. up to 500 messages or 1 s), applies it in **one PostgreSQL transaction**, sends the accepted events in **one ClickHouse batch insert**, then **commits the offsets once**. ClickHouse is built for few large inserts: one insert per event creates thousands of tiny storage parts and degrades it. Bad messages go to the DLQ and never abort the batch. If the processor crashes between the steps, Kafka redelivers the batch; duplicates are skipped in PostgreSQL but still re-sent to ClickHouse, so the two stores heal |
 | D5 | **ClickHouse `ReplacingMergeTree`** ordered by `(parking_id, event_time, event_id)` | Plain `MergeTree`; `SummingMergeTree` directly on events | Re-inserting the same event is harmless (same key replaced at merge). Dedup at merge is *eventual*, so queries use `FINAL` or `argMax`; strict dedup is PostgreSQL's job |
 | D6 | **Rollups (5 min / hour / day) computed by batch, not by materialized views** | `SummingMergeTree` + materialized view on insert | A materialized view fires on every insert, including re-inserted duplicates → double counting. A batch job that recomputes a time bucket and overwrites it is idempotent and *is* the "rerunnable consolidation" the brief demands |
 | D7 | **Silence detection by a watchdog inside the processor**, using `ingested_at` | Airflow DAG every minute; sensor clock (`event_time`) | Airflow is too coarse/heavy for a live check. A sensor with a wrong clock must not be able to hide its own silence |
-| D8 | **SSE** (Server-Sent Events) for live push | WebSocket; polling | One-way server → browser is all we need. SSE is plain HTTP, reconnects automatically, simpler than WebSocket. Polling every 1-2 s is the fallback |
-| D9 | **FastAPI** | Flask; Django | Async, native SSE streaming, Pydantic models shared with the contract, automatic OpenAPI docs |
+| D8 | **The dashboard polls the API every 2 s** | SSE (server push); WebSocket | Meets "alert visible without a page refresh" at the lowest cost: plain HTTP, stateless, easy to test and to demo. SSE stays a nice-to-have, possibly only for critical alerts; the API shapes are identical, so it can be added later without redesign |
+| D9 | **FastAPI** | Flask; Django | Async, Pydantic models shared with the contract, automatic OpenAPI docs, SSE available later if wanted |
 | D10 | **Pydantic v2** for the contract | Cerberus, JSON Schema only, dataclasses | Type validation, clear error details, exports a JSON Schema. The same model is used by simulator, processor and API |
 | D11 | **`confluent-kafka`** client | `kafka-python`, `aiokafka` | Maintained, based on librdkafka (production-grade), explicit offset control. Cost: a heavier install than pure-Python clients |
 | D12 | **Kafka in KRaft mode, single broker** | With ZooKeeper; multi-broker | ZooKeeper is being phased out; one broker is enough for the scope. Multi-broker HA is a documented limit, not a goal |
 | D13 | **Monorepo organised by component** | One repo per service; folders per person | One CI, one compose file, and roles rotate so folders must not map to people |
 | D14 | **`uv` for Python dependencies** | pip + requirements.txt; Poetry | Fast, one lockfile for reproducibility. Fallback: plain pip if the team struggles |
 | D15 | **Generic `context_signals` table** | One table per source | Weather and events now, traffic later with no redesign |
+| D16 | **Windows-friendly workflow**: Docker Desktop + `uv`; GNU Make optional (every target has a PowerShell / `uv run` equivalent in the README); processor, API and dashboard run on the host with `uv run`, only Kafka / PostgreSQL / ClickHouse run in Docker until J7 | Make-only; WSL-only; everything containerised from day 1 | Part of the team works on Windows, where Make is not installed. Host-run Python gives a fast edit-run loop and normal debuggers; containerising the applications is a J7 reproducibility task. The brief only requires a "reproducible dev environment" and a README that starts in under 15 minutes |
 
 ### 4.4 UI technology (open decision, recommendation)
 
-| Option | Live push without refresh | Effort | Comment |
+| Option | Refresh every 2 s | Effort | Comment |
 |---|---|---|---|
-| **A. FastAPI serves a light front-end** (vanilla JS or Alpine.js, Chart.js, optional Leaflet; no build step) | Native `EventSource` (SSE) | Medium; some JS | **Recommended**: matches the "alert appears instantly" requirement exactly |
-| B. Streamlit | No native push; auto-refreshing fragment every 1-2 s | Low; pure Python | Acceptable fallback; the effect looks live but is polling |
-| C. React/Vue | Native SSE | High (build tooling) | Too heavy for 4-6 afternoons |
+| A. FastAPI serves a light front-end (vanilla JS or Alpine.js, Chart.js, optional Leaflet; no build step) | `fetch` + `setInterval` | Medium; some JS | Best look and control; choose it only if someone is comfortable with JS |
+| **B. Streamlit** reading the FastAPI endpoints | Auto-refreshing fragment | Low; pure Python | **Recommended default**: the UI is 10 of 100 points and the team is data engineers; the API boundary lets us swap it later |
+| C. React/Vue | `fetch` polling or SSE | High (build tooling) | Too heavy for the time and the points at stake |
 
 ### 4.5 Known limits (to state honestly at the defense)
 
@@ -343,7 +388,7 @@ Each DLQ row stores: raw payload, reason code, error detail, Kafka topic/partiti
 
 **UX rules:** global state readable in < 30 s; alerts interpretable (not logs); drill-down from city → parking → incident; every figure carries a timestamp or freshness indicator; explicit states for *no data*, *late data*, *error*.
 
-**Main API endpoints (draft):** `GET /api/parkings`, `GET /api/parkings/{id}`, `GET /api/parkings/{id}/history`, `GET /api/alerts`, `GET /api/quality`, `GET /api/context`, `GET /api/stream` (SSE), `POST /api/simulate/event`, `GET /metrics`, `GET /health`.
+**Main API endpoints (draft):** `GET /api/parkings`, `GET /api/parkings/{id}`, `GET /api/parkings/{id}/history`, `GET /api/alerts`, `GET /api/quality`, `GET /api/context`, `POST /api/simulate/event`, `GET /metrics`, `GET /health`. The dashboard polls these every 2 s; an SSE endpoint (`GET /api/stream`) is a nice-to-have.
 
 ---
 
@@ -423,7 +468,7 @@ cityflow/
 ├── scripts/          # inject_fault.py, replay_day.py, smoke_test.py
 ├── processor/        # validate, dedup, state, DLQ, watchdog
 ├── airflow/dags/
-├── api/              # FastAPI + SSE
+├── api/              # FastAPI REST + /metrics
 ├── dashboard/
 ├── tests/            # unit/ integration/ scenarios/
 └── docs/             # architecture, decisions/, data-quality-rules, runbook, risks
@@ -438,21 +483,23 @@ Hours: brief targets 6 h (framing) + 14 h (pipeline/storage) + 12 h (product/ops
 | Session | Goal | Deliverables | Exit check |
 |---|---|---|---|
 | **J2** | Frame and set up | This document; frozen contract v1 + DLQ enum; DDLs; docker-compose with profiles; repo, branches, CI, `.env.example`; seeded simulator; `inject_fault.py`; MVP + risk list | Everyone runs `make up`; simulator events visible in Kafka |
-| **J3** | Nominal pipeline | Processor happy path (validate, dedup, state), PostgreSQL + ClickHouse writes, DLQ; spike on one ClickHouse rollup | Simulated events in both DBs; duplicates ignored; bad events in DLQ |
-| **J4** | **MVP demo** | State machine, watchdog, alerts, FastAPI + SSE, minimal City view, fault injection end to end | MVP demo script (section 14) passes |
-| **J5** | Product breadth | Parking, History, Quality views; weather/events DAG; similar days; rollups by batch | All five views show real pipeline data |
-| **J6** | Operations | Idempotent daily consolidation DAG; metrics and 2+ alerts; Context view; degraded scenarios | Replay a day twice → identical results |
-| **J7** | Industrialise | Required tests, CI proof, reproducible setup, 3+ degraded scenarios; **feature freeze at end of day** | Jury-style injection survives |
-| **J8** | Documentation and rehearsal | Runbook, README, diagram, demo script, mock jury diagnostic. No new features | Dry run with no preplanned fixes |
+| **J3** | Nominal pipeline (slipped to J4) | Not delivered; folded into J4 | n/a |
+| **J4** | **Vertical slice** | Processor batch loop (validate, PostgreSQL transaction with dedup + bounds + state, ClickHouse batch insert, offset commit, DLQ); minimal API and City view against seeded `parking_live_status` rows; start of the consolidation job; ClickHouse rollup spike | Simulator → Kafka → both DBs on every laptop; `DUPLICATE`, `MALFORMED`, `OVER_CAPACITY` injections behave correctly |
+| **J5** | **MVP demo** | Silence watchdog, `INCERTAIN` state machine, alerts, real API feeding City + Parking views | MVP demo script (section 14) passes |
+| **J6** | Operations and breadth | Idempotent daily consolidation as an Airflow DAG; weather/events DAG; History, Context, Quality views; `/metrics`; similar days | Replay a day twice → identical results; all five views show real pipeline data |
+| **J7** | Industrialise | The 6 required tests, CI proof, containerise processor/API/dashboard, 3+ degraded scenarios; **feature freeze at end of day** (all brief-required scope works) | Jury-style injection survives |
+| **J8** | Documentation and rehearsal | Runbook, README, diagram, demo script, mock jury diagnostic; nice-to-haves only if everything above is solid | Dry run with no preplanned fixes |
 | **J9** | Defense | | |
+
+Work between sessions is expected (6 people). Rule: `main` always passes the end-of-session smoke test (simulator → Kafka → processor → both databases); one person per session is the "integration owner" and rotates.
 
 ## 14. MVP and demo script
 
-**MVP = thinnest vertical slice satisfying the success criterion.** Included: 3 simulated parkings from CSV; seeded simulator; processor (validate, dedup, bounds, DLQ, writes); state machine + silence watchdog; alerts over SSE; API (parkings, detail, stream, DLQ count); City view + minimal Parking view + health counter; `inject_fault.py`. Excluded until after J4: weather/events DAGs, rollups, heatmap, similar days, polished docs.
+**MVP = thinnest vertical slice satisfying the success criterion.** Included: 3 simulated parkings from CSV; seeded simulator; processor (validate, dedup, bounds, DLQ, writes); state machine + silence watchdog; alerts shown by the dashboard's 2 s refresh; API (parkings, detail, alerts, DLQ count); City view + minimal Parking view + health counter; `inject_fault.py`. Excluded until after J5: weather/events DAGs, rollups, heatmap, similar days, polished docs.
 
 **The MVP is done when this works:**
 1. `make up` → City view shows 3 parkings with live data.
-2. Inject 50 ENTRY on a parking → alert appears **without a page refresh**.
+2. Inject 50 ENTRY on a parking → the alert appears **without a page refresh** (within one 2 s dashboard refresh).
 3. Inject an impossible counter → lands in the DLQ, status becomes `INCERTAIN`.
 4. Stop one sensor → freshness degrades, then status turns `INCERTAIN`.
 5. Resend duplicates → nothing changes.
@@ -471,6 +518,7 @@ Hours: brief targets 6 h (framing) + 14 h (pipeline/storage) + 12 h (product/ops
 | Late integration | Medium | High | MVP by J4, full-path demo every session |
 | Lost time (calendar gaps) | Medium | High | Confirm session dates; feature freeze end of J7 |
 | Laptop RAM (Kafka + ClickHouse + Airflow) | High | Medium | Compose profiles; Airflow only when working on DAGs |
+| Windows / Docker differences between laptops (no Make, line endings, ports) | High | Medium | D16: PowerShell equivalents in the README, `.gitattributes`, `.env` port overrides; each member runs the smoke test before J4 |
 
 ### 15.2 Technical (content) risks
 
@@ -481,7 +529,7 @@ Hours: brief targets 6 h (framing) + 14 h (pipeline/storage) + 12 h (product/ops
 | Out-of-order or late events | Medium | Medium | Key by `parking_id`; keep `event_time` and `ingested_at`; lateness window |
 | Silent failure displayed as "0" | Medium | High | `INCERTAIN` state + dedicated test |
 | Team new to ClickHouse | High | Medium | Spike in J3 on one table and one rollup |
-| SSE not reaching the UI | Medium | High | End-to-end test by J4; polling fallback |
+| Dashboard not refreshing / stale view | Medium | Medium | Visible "last refreshed" timestamp and an explicit error state; end-to-end test by J5 |
 | Processor crash between the two stores | Low | Medium | Ordering D4; on duplicate still retry ClickHouse insert |
 
 ## 16. Runbook skeleton (`docs/runbook.md`)
@@ -517,6 +565,8 @@ Incidents to document: (1) sensor silence, (2) data inconsistency (impossible co
 | Term | Meaning |
 |---|---|
 | **Topic / partition / offset** | Kafka's named queue / one ordered lane inside it / the position a consumer has reached |
+| **Offset commit** | Telling Kafka "I have fully handled everything up to here". After a crash the consumer restarts from the last committed offset, so committing last = nothing is lost (at-least-once) |
+| **Batch insert** | One INSERT carrying many rows. ClickHouse writes each insert as a separate storage part, so few large inserts are fast and thousands of single-row inserts are not |
 | **Consumer group** | Set of workers sharing the reading of a topic |
 | **At-least-once delivery** | A message is never lost but may be delivered twice |
 | **Idempotent** | Doing it twice has the same effect as doing it once |
@@ -524,7 +574,7 @@ Incidents to document: (1) sensor silence, (2) data inconsistency (impossible co
 | **DDL / DML** | SQL that defines structure (`CREATE TABLE`) / SQL that handles data (`INSERT`, `SELECT`) |
 | **OLTP / OLAP** | Many small transactional operations / heavy analytical scans |
 | **DAG** | Airflow workflow: tasks with dependencies, run on a schedule |
-| **SSE** | Server-Sent Events: the server pushes updates to the browser over HTTP |
+| **SSE** | Server-Sent Events: the server pushes updates to the browser over HTTP (nice-to-have; the dashboard polls instead) |
 | **KRaft** | Kafka's built-in coordination mode (no ZooKeeper) |
 | **ReplacingMergeTree** | ClickHouse table engine that keeps one row per sorting key after background merges |
 | **Freshness** | Age of the latest data received |

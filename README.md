@@ -2,7 +2,7 @@
 
 CityFlow is a student-built platform for supervising connected city parkings. Sensors publish entry, exit, occupancy snapshot, and equipment-status events; Kafka carries them to a processor, which will validate and apply them to PostgreSQL and ClickHouse.
 
-**J2 status:** the frozen event contract, database DDLs, Compose infrastructure, seeded simulator, and fault injector are in place. The processor, API, dashboard, operational Airflow DAGs, and full live-data path are later roadmap work; publishing an event to Kafka does not yet update parking state or the UI.
+**Status (J4):** the frozen event contract, database DDLs, Compose infrastructure, seeded simulator, and fault injector are in place. The processor, API, dashboard, operational Airflow DAGs, and full live-data path are the next roadmap work; publishing an event to Kafka does not yet update parking state or the UI.
 
 ## Prerequisites
 
@@ -186,14 +186,14 @@ See [the project plan](docs/CityFlow_project_plan.md), [architecture](docs/archi
 
 ```text
 .github/                 CI workflow and repository guidance
-airflow/dags/            Airflow scaffold (scheduled jobs are later roadmap work)
-api/                     API scaffold (planned J4)
+airflow/dags/            Airflow DAGs (empty until the J6 context and consolidation DAGs)
+api/                     API scaffold (planned J5)
 contracts/               Frozen event model, parser, DLQ reasons, JSON Schema
-dashboard/               Dashboard scaffold (planned J4-J5)
+dashboard/               Dashboard scaffold (planned J4-J6)
 data/reference/          Seed parking and sensor CSVs
 docs/                    Project plan, runbook, risks, architecture, and ADRs
 infra/                   PostgreSQL/ClickHouse DDL and init scripts
-processor/               Processor scaffold (planned J3-J4)
+processor/               Processor scaffold (planned J4)
 scripts/                 Smoke test and fault injector
 simulator/               Seeded event generator and Kafka producer
 tests/unit/              Contract and simulator tests

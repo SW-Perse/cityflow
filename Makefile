@@ -50,7 +50,7 @@ ps: ## Show service status
 	docker compose --env-file $(COMPOSE_ENV_FILE) --profile core --profile full ps
 
 topics: ## List Kafka topics
-	docker compose --env-file $(COMPOSE_ENV_FILE) --profile core exec kafka kafka-topics --bootstrap-server localhost:9092 --list
+	docker compose --env-file $(COMPOSE_ENV_FILE) --profile core exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --list
 
 lint: ## Run Ruff lint
 	uv run ruff check .
