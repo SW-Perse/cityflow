@@ -46,7 +46,17 @@ def craft_fault_payload(
     if fault == FaultType.SENSOR_SILENCE:
         raise ValueError("SENSOR_SILENCE is a simulator-control command, not an event")
     if fault == FaultType.DUPLICATE:
-        return event.model_dump_json().encode("utf-8")
+        # An ENTRY, not a snapshot: only counted events can show double counting.
+        entry = ParkingEvent(
+            schema_version=event.schema_version,
+            event_id=event.event_id,
+            event_time=event.event_time,
+            parking_id=event.parking_id,
+            sensor_id=event.sensor_id,
+            event_type=EventType.ENTRY,
+            vehicle_delta=1,
+        )
+        return entry.model_dump_json(exclude_none=True).encode("utf-8")
     if fault == FaultType.MALFORMED:
         return b'{"schema_version":'
     if fault == FaultType.INVALID_SCHEMA:

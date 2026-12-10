@@ -1,7 +1,7 @@
 """Typer commands for running the simulator and viewing its configuration."""
 
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import typer
@@ -26,10 +26,18 @@ def _main() -> None:
     """Run seeded parking-event simulation commands."""
 
 
-def _parse_start_time(value: str | None) -> datetime:
+def _parse_start_time(
+    value: str | None, *, live: bool = False, duration: int = 0, speedup: float = 1.0
+) -> datetime:
     if value is None:
-        today = datetime.now(UTC)
-        return today.replace(hour=6, minute=0, second=0, microsecond=0)
+        now = datetime.now(UTC).replace(microsecond=0)
+        if not live:
+            # Dry runs stay reproducible: same seed, same day, same output.
+            return now.replace(hour=6, minute=0, second=0)
+        # Live runs are anchored to the wall clock, like real sensors and the fault injector.
+        # With a speedup the clock starts in the past so it reaches "now" exactly when the run
+        # ends and never produces events from the future (the processor rejects those).
+        return now - timedelta(seconds=duration * (1 - 1 / speedup))
     normalized = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
     try:
         result = datetime.fromisoformat(normalized)
@@ -51,7 +59,11 @@ def run(
         None, help="Comma-separated parking ids; default is every reference parking."
     ),
     start_time: str | None = typer.Option(
-        None, help="ISO-8601 timezone-aware start time; default is today at 06:00 UTC."
+        None,
+        help=(
+            "ISO-8601 timezone-aware start time. Default: now when publishing to Kafka "
+            "(aligned with the wall clock), today at 06:00 UTC for --dry-run."
+        ),
     ),
     config: Path = _CONFIG_OPTION,
 ) -> None:
@@ -63,7 +75,7 @@ def run(
     )
     generator = ParkingEventGenerator(
         seed,
-        _parse_start_time(start_time),
+        _parse_start_time(start_time, live=not dry_run, duration=duration, speedup=speedup),
         speedup=speedup,
         parking_ids=selected_parkings,
         config_path=config,

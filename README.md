@@ -2,7 +2,7 @@
 
 CityFlow is a student-built platform for supervising connected city parkings. Sensors publish entry, exit, occupancy snapshot, and equipment-status events; Kafka carries them to a processor, which will validate and apply them to PostgreSQL and ClickHouse.
 
-**Status (J4):** the frozen event contract, database DDLs, Compose infrastructure, seeded simulator, and fault injector are in place. The processor, API, dashboard, operational Airflow DAGs, and full live-data path are the next roadmap work; publishing an event to Kafka does not yet update parking state or the UI.
+**Status (J4):** the frozen event contract, database DDLs, Compose infrastructure, seeded simulator, fault injector, and the **stream processor** are in place: simulator events flow through Kafka into PostgreSQL (live state, dedup ledger, alerts, DLQ) and ClickHouse (history, anomalies). Not built yet: the silence watchdog (J5), the API and dashboard (J5-J6), the Airflow DAGs and the daily consolidation (J6).
 
 ## Prerequisites
 
@@ -27,12 +27,35 @@ cp .env.example .env
 make install
 make up
 make smoke
+make processor          # leave it running; it prints one JSON log line per batch
+```
+
+In a second terminal, publish a short simulated stream and check the result:
+
+```bash
 make simulate SIMULATOR_ARGS="--rate 5 --speedup 1 --seed 42 --duration 30"
 ```
 
-`make up` starts the `core` profile (Kafka, PostgreSQL, ClickHouse) and creates the Kafka topics. `make smoke` checks those topics, the seeded PostgreSQL reference rows, and the ClickHouse tables. The short simulator command publishes contract-v1 events to Kafka using seed `42`.
+`make up` starts the `core` profile (Kafka, PostgreSQL, ClickHouse) and creates the Kafka topics. `make smoke` checks those topics, the seeded PostgreSQL reference rows, and the ClickHouse tables. `make processor` consumes `parking-events`, validates every message, updates PostgreSQL and ClickHouse, and sends unusable messages to the DLQ. The simulator publishes contract-v1 events to Kafka using seed `42`.
 
-To see the records, run this in another terminal:
+**After pulling the J4 schema change**, recreate the local database volumes once (the init scripts only run on an empty volume; the processor refuses to start on an outdated schema and tells you so):
+
+```bash
+docker compose --profile core down -v
+make up
+```
+
+To see the live parking state and the quality tables:
+
+```bash
+docker compose --env-file .env --profile core exec postgres psql -U cityflow -d cityflow -c "SELECT parking_id, computed_occupancy, status, status_reason FROM parking_live_status"
+docker compose --env-file .env --profile core exec postgres psql -U cityflow -d cityflow -c "SELECT reason, outcome, count(*) FROM dlq_events GROUP BY 1, 2"
+docker compose --env-file .env --profile core exec clickhouse clickhouse-client --user cityflow --password cityflow-dev-only --query "SELECT event_type, count() FROM cityflow.sensor_events FINAL GROUP BY 1"
+```
+
+With the processor running and the simulator **stopped**, `make verify` injects the plan's scenarios (duplicates, malformed message, impossible counter, sudden drop, recovery) and checks both databases.
+
+To see the raw Kafka records, run this in another terminal:
 
 ```bash
 docker compose --env-file .env --profile core exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092 --topic parking-events --from-beginning --property print.key=true --property key.separator=:
@@ -49,7 +72,9 @@ Copy-Item .env.example .env
 uv sync
 docker compose --env-file .env --profile core up -d --wait
 uv run python scripts/smoke_test.py
-uv run python -m simulator run --rate 5 --speedup 1 --seed 42 --duration 30
+uv run python -m processor            # terminal 1: leave running
+uv run python -m simulator run --rate 5 --speedup 1 --seed 42 --duration 30   # terminal 2
+uv run python scripts/verify_slice.py # processor running, simulator stopped
 ```
 
 To consume events from another PowerShell terminal:
@@ -72,6 +97,8 @@ docker compose --env-file .env --profile core exec kafka /opt/kafka/bin/kafka-co
 | `make topics` | List Kafka topics |
 | `make smoke` | Check required topics, seeded reference rows, and ClickHouse tables |
 | `make simulate` | Publish the seeded simulator stream (default duration: 300 seconds) |
+| `make processor` | Run the stream processor (`PROCESSOR_LOG_LEVEL=DEBUG` logs every event) |
+| `make verify` | Inject the plan's fault scenarios and check PostgreSQL and ClickHouse |
 | `make inject ARGS="..."` | Inject a demo event or simulator-control fault |
 | `make test` | Run Ruff lint, Ruff format check, and non-integration pytest with coverage |
 | `make test-integration` | Check topics and tables against a running core stack |
@@ -83,7 +110,7 @@ docker compose --env-file .env --profile core exec kafka /opt/kafka/bin/kafka-co
 
 ## Seeded simulator
 
-The generator is a pure Python core: it reads the parking and sensor CSVs, applies the configurable occupancy curves in `simulator/config.yaml`, and emits deterministic contract-v1 events. The producer is a thin Kafka shell; `--dry-run` avoids Kafka entirely. By default, the simulated clock starts at 06:00 UTC on the current date, so repeated dry-runs on the same day and with the same seed are reproducible.
+The generator is a pure Python core: it reads the parking and sensor CSVs, applies the configurable occupancy curves in `simulator/config.yaml`, and emits deterministic contract-v1 events. The producer is a thin Kafka shell; `--dry-run` avoids Kafka entirely. Clock: when publishing to Kafka, the simulated clock starts at the current time (with `--speedup N` it starts earlier, so it reaches the wall clock when the run ends and never emits events from the future, which the processor rejects). This keeps simulator events and the fault injector, which stamps events with the current time, on one timeline. `--dry-run` starts at 06:00 UTC on the current date so repeated dry-runs with the same seed are reproducible; pass `--start-time` for a reproducible live run. Events older than 24 hours are treated as late history by the processor (stored in ClickHouse, not applied to live state).
 
 ```bash
 # Dry-run; safe before Docker is started
@@ -120,7 +147,7 @@ Without Make, run the script directly:
 uv run python scripts/inject_fault.py --parking PERRACHE_01 --type IMPOSSIBLE_COUNT --val 9999
 ```
 
-`IMPOSSIBLE_COUNT` requires `--val`; `OVER_CAPACITY` uses the selected parking's capacity. `DUPLICATE --count N` publishes N copies of the same event ID, while `ENTRY --count N` publishes N distinct entries. `MALFORMED` and `INVALID_SCHEMA` deliberately bypass contract validation. `SENSOR_SILENCE` is sent to `simulator-control`, not `parking-events`; a running simulator must receive that control message. For a 25-minute simulated silence, keep the simulator running long enough (for example, `uv run python -m simulator run --rate 5 --speedup 10 --seed 42 --duration 1800`) and send the fault from another terminal.
+`IMPOSSIBLE_COUNT` requires `--val`; `OVER_CAPACITY` uses the selected parking's capacity. `DUPLICATE --count N` publishes N copies of one +1 ENTRY with the same event ID (occupancy must rise by exactly 1), while `ENTRY --count N` publishes N distinct entries. `MALFORMED` and `INVALID_SCHEMA` deliberately bypass contract validation. `SENSOR_SILENCE` is sent to `simulator-control`, not `parking-events`; a running simulator must receive that control message. For a 25-minute simulated silence, keep the simulator running long enough (for example, `uv run python -m simulator run --rate 5 --speedup 10 --seed 42 --duration 1800`) and send the fault from another terminal.
 
 ## Tests and CI
 
@@ -138,7 +165,7 @@ uv run ruff format --check .
 uv run pytest -m "not integration" --cov=. --cov-report=term-missing:skip-covered
 ```
 
-CI runs those checks on pull requests and pushes to `main`, checks JSON Schema freshness, and validates `docker compose --profile full config -q`. The integration smoke test is marked `integration` and checks Kafka topics plus PostgreSQL and ClickHouse tables against the running stack.
+CI runs those checks on pull requests and pushes to `main`, checks JSON Schema freshness, and validates `docker compose --profile full config -q`. Tests marked `integration` need Docker-backed services and are excluded from the fast CI command: the stack smoke test needs `make up`, and the processor tests (`tests/integration/test_processor_*.py`) need only PostgreSQL. They create a throwaway database from the project's own DDL. To run them against another PostgreSQL, set `PROCESSOR_TEST_ADMIN_DSN` to a superuser connection string.
 
 ## Troubleshooting
 
@@ -193,10 +220,10 @@ dashboard/               Dashboard scaffold (planned J4-J6)
 data/reference/          Seed parking and sensor CSVs
 docs/                    Project plan, runbook, risks, architecture, and ADRs
 infra/                   PostgreSQL/ClickHouse DDL and init scripts
-processor/               Processor scaffold (planned J4)
-scripts/                 Smoke test and fault injector
+processor/               Stream processor: batch loop, rules, PostgreSQL transaction, ClickHouse, DLQ
+scripts/                 Smoke test, fault injector, live slice verifier
 simulator/               Seeded event generator and Kafka producer
-tests/unit/              Contract and simulator tests
-tests/integration/       Compose-backed stack smoke test
+tests/unit/              Contract, simulator and processor tests
+tests/integration/       Compose smoke test and processor tests against a real PostgreSQL
 tests/scenarios/         End-to-end scenario tests (planned)
 ```

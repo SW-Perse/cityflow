@@ -1,6 +1,6 @@
 # Data-quality rules
 
-This document records the policy in [project plan sections 6.1-6.4](CityFlow_project_plan.md#6-data-quality-and-trust-model). Thresholds below are starting values and must be configuration, not hard-coded constants. These are the target processor and product rules; implementation is scheduled for J3-J4.
+This document records the policy in [project plan sections 6.1-6.4](CityFlow_project_plan.md#6-data-quality-and-trust-model). Thresholds below are starting values and must be configuration, not hard-coded constants. These are the processor and product rules; the event-driven ones are implemented in `processor/rules.py` (J4), the time-driven ones (silence watchdog, durable saturation) in J5, and the daily reconciliation in J6.
 
 ## Outcomes
 
@@ -61,3 +61,17 @@ All thresholds are configurable; the values above are starting points, not perma
 3. If a snapshot is outside tolerance, raise `DELTA_SNAPSHOT_MISMATCH`, set status to `INCERTAIN`, and do **not** automatically correct the computed value. Display the computed value as estimated.
 4. If two snapshots within 30 seconds contradict each other, raise `SNAPSHOT_CONTRADICTION` and keep status `INCERTAIN` until a later consistent snapshot.
 5. Daily consolidation recomputes occupancy from raw events and reports residual drift.
+
+## Implementation notes (J4)
+
+Decisions the plan left open, as implemented in `processor/rules.py`:
+
+- **Baseline.** Counting needs a trusted starting value. Until a parking has an occupancy reading, ENTRY/EXIT events are stored in history but not counted, and the status stays `INCERTAIN` (`AWAITING_FIRST_EVENT`). The first reading sets the baseline.
+- **Readings.** A reading is a SNAPSHOT, or an ENTRY/EXIT carrying `reported_occupancy`. Both are compared with computed occupancy; only a SNAPSHOT can clear `INCERTAIN`, as the rule above requires a confirming snapshot.
+- **Order of checks for a reading:** sudden drop, then snapshot contradiction (snapshots only), then delta/snapshot mismatch, otherwise consistent (computed is aligned). Sudden drop uses the net deltas since the previous reading (`delta_since_reported`).
+- **Impossible values** (reported occupancy outside 0..capacity, one delta larger than capacity, or a delta that would push computed occupancy outside 0..capacity) are quarantined before touching state: computed occupancy is unchanged, the status becomes `INCERTAIN`, a critical alert opens, and the event never reaches ClickHouse history.
+- **Unknown occupancy.** A snapshot with `reported_occupancy = null` is valid but flagged: `INCERTAIN` (`SENSOR_REPORTED_UNKNOWN`) and the baseline is dropped until the next valid reading.
+- **Out-of-order readings** (older than the latest reading) are stored but not evaluated, so a late message cannot overwrite newer information. Impossible values are still caught.
+- **Stale events** (older than `PROCESSOR_STALE_AFTER_S`, default 24 h) are quarantined as history only. Events more than `PROCESSOR_FUTURE_SKEW_S` (300 s) in the future, or before the year 2000, are rejected as `INVALID_TIMESTAMP`.
+- **Alerts.** `IMPOSSIBLE_COUNT` is `CRITICAL`; `SUDDEN_DROP`, `DELTA_SNAPSHOT_MISMATCH` and `SNAPSHOT_CONTRADICTION` are `WARNING`. At most one open alert per parking and type. They close automatically when a consistent snapshot returns the parking to `OK`; the alert row and the history keep the evidence.
+- **Reasons owned by event rules** can be cleared by a snapshot. Reasons added by the watchdog in J5 are not in that set, so a snapshot never clears a silent-sensor `INCERTAIN`.

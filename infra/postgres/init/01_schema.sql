@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS parking_live_status (
     computed_occupancy INTEGER NOT NULL CHECK (computed_occupancy >= 0),
     reported_occupancy INTEGER,
     reported_at TIMESTAMPTZ,
+    -- Net ENTRY/EXIT deltas applied since the last occupancy reading (sudden-drop rule).
+    delta_since_reported INTEGER NOT NULL DEFAULT 0,
     status VARCHAR(16) NOT NULL CHECK (status IN ('OK', 'SATURE', 'INCERTAIN')),
     status_reason TEXT,
     last_event_at TIMESTAMPTZ,
@@ -42,6 +44,10 @@ COMMENT ON TABLE parking_live_status IS 'Authoritative live occupancy and confid
 
 CREATE TABLE IF NOT EXISTS processed_events (
     event_id VARCHAR(128) PRIMARY KEY,
+    -- What the processor decided the first time, so a redelivery can heal ClickHouse
+    -- without re-sending quarantined events to history.
+    outcome VARCHAR(16) NOT NULL DEFAULT 'APPLIED' CHECK (outcome IN ('APPLIED', 'ANOMALY', 'QUARANTINE')),
+    reason VARCHAR(64),
     processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 COMMENT ON TABLE processed_events IS 'Transactional PostgreSQL deduplication ledger for processed event IDs.';

@@ -183,8 +183,8 @@ def _expected_behavior(
         )
     if fault == FaultType.DUPLICATE:
         return (
-            f"Expect {count} copies with the same event_id; deduplication should apply the "
-            "event at most once."
+            f"Expect {count} copies of one +1 entry with the same event_id; occupancy should "
+            "rise by exactly 1, whatever the number of copies."
         )
     if fault == FaultType.SENSOR_SILENCE:
         return (

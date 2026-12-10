@@ -4,7 +4,7 @@ COMPOSE_ENV_FILE ?= $(if $(wildcard .env),.env,.env.example)
 SIMULATOR_ARGS ?= --rate 5 --speedup 1 --seed 42 --duration 300
 ARGS ?=
 
-.PHONY: help install up up-full down reset logs ps topics lint format test test-integration contract-schema contract-schema-check simulate inject smoke
+.PHONY: help install up up-full down reset logs ps topics lint format test test-integration contract-schema contract-schema-check simulate inject smoke processor verify
 
 help: ## Show available targets
 	@printf "CityFlow targets:\n"
@@ -25,6 +25,8 @@ help: ## Show available targets
 	@printf "  %-18s %s\n" "simulate" "Run the seeded simulator"
 	@printf "  %-18s %s\n" "inject" "Inject a fault"
 	@printf "  %-18s %s\n" "smoke" "Run the smoke test"
+	@printf "  %-18s %s\n" "processor" "Run the stream processor (needs make up)"
+	@printf "  %-18s %s\n" "verify" "Check the live slice end to end (processor running, simulator stopped)"
 
 install: ## Install Python 3.12 dependencies with uv
 	uv sync
@@ -80,4 +82,10 @@ inject: ## Inject a seeded fault
 
 smoke: ## Run the end-to-end smoke test
 	uv run python scripts/smoke_test.py
+
+processor: ## Run the stream processor (Kafka -> PostgreSQL -> ClickHouse)
+	uv run python -m processor
+
+verify: ## Inject the plan's scenarios and check both databases (processor running, simulator stopped)
+	uv run python scripts/verify_slice.py
 

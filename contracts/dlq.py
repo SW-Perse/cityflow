@@ -25,6 +25,7 @@ class DLQReason(StrEnum):
     INVALID_SCHEMA = "INVALID_SCHEMA"
     DELTA_SNAPSHOT_MISMATCH = "DELTA_SNAPSHOT_MISMATCH"
     SNAPSHOT_CONTRADICTION = "SNAPSHOT_CONTRADICTION"
+    SUDDEN_DROP = "SUDDEN_DROP"
     CONTEXT_MISSING_VALIDITY = "CONTEXT_MISSING_VALIDITY"
     MALFORMED_JSON = "MALFORMED_JSON"
     UNKNOWN_EVENT_TYPE = "UNKNOWN_EVENT_TYPE"
@@ -60,6 +61,9 @@ REASON_META: dict[DLQReason, ReasonMetadata] = {
     ),
     DLQReason.SNAPSHOT_CONTRADICTION: ReasonMetadata(
         Outcome.ANOMALY, Stage.state, "Snapshots conflict for the same moment"
+    ),
+    DLQReason.SUDDEN_DROP: ReasonMetadata(
+        Outcome.ANOMALY, Stage.state, "Occupancy dropped sharply without matching exits"
     ),
     DLQReason.CONTEXT_MISSING_VALIDITY: ReasonMetadata(
         Outcome.REJECT, Stage.batch, "Context row has no validity period"
