@@ -207,7 +207,7 @@ The database initialization scripts run only when their data volumes are empty. 
 - Use Conventional Commit messages, for example `feat(processor): dedup on event_id` or `docs: add stack troubleshooting`.
 - Include the focused tests and relevant documentation with each change; merge only when required checks are green.
 
-See [the project plan](docs/CityFlow_project_plan.md), [architecture](docs/architecture.md), [data-quality rules](docs/data-quality-rules.md), [risks](docs/risks.md), and [runbook](docs/runbook.md).
+See [the demo script](docs/demo.md), [the project plan](docs/CityFlow_project_plan.md), [architecture](docs/architecture.md), [data-quality rules](docs/data-quality-rules.md), [risks](docs/risks.md), and [runbook](docs/runbook.md).
 
 ## Repository layout
 
