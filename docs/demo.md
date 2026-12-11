@@ -86,6 +86,8 @@ It injects the scenarios above, plus a recovery snapshot, and prints 9 PASS line
 
 ## What this demo does not show yet
 
+Planned for J5 (see the plan, sections 6.3 and 14): the demo timings (short freshness and saturation hold times, set in `.env`), the `FILL` and `RECOVER` faults, and the dashboard. Until then, recovery after an anomaly happens at the next simulator snapshot (every 300 s, `snapshot_interval_seconds` in `simulator/config.yaml`), so use step 4 to show it.
+
 - No dashboard or API (J5-J6), so no City view and no browser alert.
 - No silent-sensor detection or durable-saturation alert (J5).
 - No Airflow jobs, weather/events or daily consolidation (J6).

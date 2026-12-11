@@ -82,6 +82,7 @@ Origin: **[B]** brief, **[O]** our outline, **[+]** analysis addition.
 | | Zone comparison view | B, + |
 | | Replay of quarantined messages after a fix | + |
 | **Nice to have** | Traffic / public-transport context (our idea, not in the brief) | O |
+| | Entry-burst anomaly (entries per minute far above the parking's normal rate), separate from saturation | + |
 | | Weather- and event-aware similar-day matching | + |
 | | Map view with latitude/longitude | + |
 | | Prometheus + Grafana dashboard (the Quality view already satisfies the brief) | + |
@@ -341,6 +342,19 @@ Each DLQ row stores: raw payload, reason code, error detail, Kafka topic/partiti
 - The UI never shows "0" when the status is `INCERTAIN`; it shows "unknown" plus the last known value and its age.
 - **Sudden drop rule:** a reported occupancy that falls by more than 30 % of capacity within 60 s while the entry/exit deltas of that window explain less than half of the change.
 - **Drift tolerance:** `max(20 vehicles, 5 % of capacity)`.
+- **Recovery time.** After an anomaly, the status returns to `OK` at the first consistent snapshot, which the simulator sends every `snapshot_interval_seconds` (300 s in `simulator/config.yaml`), so recovery happens **within 5 minutes**. For a live demo, inject a healthy snapshot (`--type RECOVER`); it is an ordinary snapshot, so the same rule applies and nothing is bypassed.
+
+**Default timings are too long for a live demo, and all of them are adjustable.** The 2 min / 15 min freshness limits, the 10 min saturation hold and the 5 min snapshot interval would make a 10-minute demo mostly waiting. They are settings, not constants:
+
+| Setting | Default | Demo value | Where to change it |
+|---|---|---|---|
+| Freshness: STALE after / SILENT after (planned J5: `PROCESSOR_FRESH_UNTIL_S`, `PROCESSOR_SILENT_AFTER_S`) | 120 s / 900 s | 20 s / 45 s | `.env` (ignored by git), then restart the processor |
+| Saturation held before the alert (planned J5: `PROCESSOR_SATURATION_HOLD_S`) | 600 s | 20 s | `.env` |
+| Saturation threshold | 95 % | unchanged | `alert_threshold_pct` in `data/reference/parkings.csv` (loaded into PostgreSQL at first start) |
+| Drift / sudden-drop thresholds (existing: `PROCESSOR_DRIFT_*`, `PROCESSOR_DROP_*`) | see above | unchanged | `.env` |
+| Simulator snapshot interval | 300 s | 60 s | `snapshot_interval_seconds` in `simulator/config.yaml` |
+
+The demo script lists the exact values to paste in `.env`. Defaults stay the real values so the documented rules are the tested ones.
 
 ### 6.4 Snapshot reconciliation rule (to document in `docs/data-quality-rules.md`)
 
@@ -386,6 +400,8 @@ Each DLQ row stores: raw payload, reason code, error detail, Kafka topic/partiti
 | **Context** | Weather, nearby events, comparison with similar days | What may explain this peak? (no automatic causality claim) |
 | **Quality / technical** | Silent sensors, inconsistencies, lag, rejects, DLQ count, events/s | Is the displayed value reliable? |
 
+**Quality view in two steps.** J5 (minimal, data we already produce): silent or stale sensors with last-event age, DLQ rejects and quarantines by reason, duplicates ignored, open anomalies and alerts, processor "last batch" time. J6 (complete): consumer lag, events/s per parking, Airflow job status and duration, ClickHouse-based trends.
+
 **UX rules:** global state readable in < 30 s; alerts interpretable (not logs); drill-down from city → parking → incident; every figure carries a timestamp or freshness indicator; explicit states for *no data*, *late data*, *error*.
 
 **Main API endpoints (draft):** `GET /api/parkings`, `GET /api/parkings/{id}`, `GET /api/parkings/{id}/history`, `GET /api/alerts`, `GET /api/quality`, `GET /api/context`, `POST /api/simulate/event`, `GET /metrics`, `GET /health`. The dashboard polls these every 2 s; an SSE endpoint (`GET /api/stream`) is a nice-to-have.
@@ -427,6 +443,9 @@ Rules: tests are written **inside each PR**, not saved for the end. CI (GitHub A
 | Entries exceed theoretical capacity | Quarantine, critical alert, state not updated | `--type OVER_CAPACITY` |
 | One gate silent for 25 min | Freshness degrades, silence alert, `INCERTAIN` | `--type SENSOR_SILENCE --duration` (via `simulator-control`) |
 | Duplicated events after reconnection | No double counting | `--type DUPLICATE` |
+| Parking filled above its alert threshold and held there | Status `SATURE`; after the hold time, a durable-saturation alert (a different alert from any anomaly) | `--type FILL` (J5): injects entries until occupancy passes `alert_threshold_pct` |
+| Load, +50 vehicles | Counted as normal traffic: occupancy rises by 50, no anomaly | `--type ENTRY --count 50` |
+| Back to normal after an anomaly | A consistent snapshot restores `OK` and closes the quality alerts | `--type RECOVER` (J5): injects a healthy snapshot |
 | Consolidation replayed for a day | Identical results | `make replay-day DATE=...` |
 | Concert + rain + sudden peak | Context shown, no automatic causality | Seeded context + peak |
 | Malformed message | DLQ, pipeline keeps running | `--type MALFORMED` |
@@ -484,9 +503,9 @@ Hours: brief targets 6 h (framing) + 14 h (pipeline/storage) + 12 h (product/ops
 |---|---|---|---|
 | **J2** | Frame and set up | This document; frozen contract v1 + DLQ enum; DDLs; docker-compose with profiles; repo, branches, CI, `.env.example`; seeded simulator; `inject_fault.py`; MVP + risk list | Everyone runs `make up`; simulator events visible in Kafka |
 | **J3** | Nominal pipeline (slipped to J4) | Not delivered; folded into J4 | n/a |
-| **J4** | **Vertical slice** | Processor batch loop (validate, PostgreSQL transaction with dedup + bounds + state, ClickHouse batch insert, offset commit, DLQ); minimal API and City view against seeded `parking_live_status` rows; start of the consolidation job; ClickHouse rollup spike | Simulator → Kafka → both DBs on every laptop; `DUPLICATE`, `MALFORMED`, `OVER_CAPACITY` injections behave correctly |
-| **J5** | **MVP demo** | Silence watchdog, `INCERTAIN` state machine, alerts, real API feeding City + Parking views | MVP demo script (section 14) passes |
-| **J6** | Operations and breadth | Idempotent daily consolidation as an Airflow DAG; weather/events DAG; History, Context, Quality views; `/metrics`; similar days | Replay a day twice → identical results; all five views show real pipeline data |
+| **J4** | **Vertical slice (backend)** | Done: processor batch loop (validate, PostgreSQL transaction with dedup + bounds + state, ClickHouse batch insert, offset commit, DLQ), `verify_slice.py`, demo script. Moved to J5: API and City view | Simulator → Kafka → both DBs on every laptop; `DUPLICATE`, `MALFORMED`, `OVER_CAPACITY`, `SUDDEN_DROP` injections behave correctly (`verify_slice.py`: 9 PASS) |
+| **J5** | **MVP demo (first showable screen)** | Silence watchdog; durable-saturation alert; freshness states; configurable demo timings (section 6.3); new faults `FILL` and `RECOVER`; API (parkings, detail, alerts, quality, `/health`, `/metrics`); dashboard with **City view, Parking view and a minimal Quality view** (section 8), refreshing every 2 s; demo script updated | MVP script (section 14) passes, with the demo timings |
+| **J6** | Operations and breadth | Idempotent daily consolidation as an Airflow DAG; weather/events DAG; History and Context views; complete the Quality view (lag, batch status, events/s); similar days | Replay a day twice → identical results; all five views show real pipeline data |
 | **J7** | Industrialise | The 6 required tests, CI proof, containerise processor/API/dashboard, 3+ degraded scenarios; **feature freeze at end of day** (all brief-required scope works) | Jury-style injection survives |
 | **J8** | Documentation and rehearsal | Runbook, README, diagram, demo script, mock jury diagnostic; nice-to-haves only if everything above is solid | Dry run with no preplanned fixes |
 | **J9** | Defense | | |
@@ -495,14 +514,16 @@ Work between sessions is expected (6 people). Rule: `main` always passes the end
 
 ## 14. MVP and demo script
 
-**MVP = thinnest vertical slice satisfying the success criterion.** Included: 3 simulated parkings from CSV; seeded simulator; processor (validate, dedup, bounds, DLQ, writes); state machine + silence watchdog; alerts shown by the dashboard's 2 s refresh; API (parkings, detail, alerts, DLQ count); City view + minimal Parking view + health counter; `inject_fault.py`. Excluded until after J5: weather/events DAGs, rollups, heatmap, similar days, polished docs.
+**MVP = thinnest vertical slice satisfying the success criterion.** Included: 3 simulated parkings from CSV; seeded simulator; processor (validate, dedup, bounds, DLQ, writes); state machine + silence watchdog; alerts shown by the dashboard's 2 s refresh; API (parkings, detail, alerts, quality counts, `/health`, `/metrics`); City view + minimal Parking view + minimal Quality view; `inject_fault.py` with `FILL` and `RECOVER`. Excluded until after J5: weather/events DAGs, rollups, heatmap, similar days, polished docs.
 
-**The MVP is done when this works:**
-1. `make up` → City view shows 3 parkings with live data.
-2. Inject 50 ENTRY on a parking → the alert appears **without a page refresh** (within one 2 s dashboard refresh).
-3. Inject an impossible counter → lands in the DLQ, status becomes `INCERTAIN`.
-4. Stop one sensor → freshness degrades, then status turns `INCERTAIN`.
-5. Resend duplicates → nothing changes.
+**The MVP is done when this works** (with the demo timings of section 6.3 set in `.env`; the dashboard refreshes every 2 s, nothing is reloaded by hand):
+1. Start the stack, the processor, the simulator, the API and the dashboard → the City view shows 3 parkings with occupancy, status and freshness, updating live.
+2. Inject load (`ENTRY --count 50`) → occupancy rises by 50, no alert (normal traffic).
+3. Inject `FILL` on a parking → it turns `SATURE`; after the demo hold time, a durable-saturation alert appears on the dashboard, and it closes when occupancy drops below the threshold.
+4. Inject an impossible counter (`OVER_CAPACITY`) → it lands in the DLQ, the status becomes `INCERTAIN` (never "0"), a critical alert shows, and the Quality view's DLQ count increases.
+5. Inject `SUDDEN_DROP` → `INCERTAIN` with the last known value and its age; inject `RECOVER` → back to `OK`, quality alerts closed.
+6. Silence one sensor (`SENSOR_SILENCE`) → freshness goes `FRESH` → `STALE` → `SILENT`, then `INCERTAIN` with a silence alert; the Quality view shows the silent sensor.
+7. Resend duplicates → nothing changes, and the Quality view's duplicate counter increases.
 
 ---
 
